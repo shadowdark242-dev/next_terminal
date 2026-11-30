@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
+import 'package:flutter_pty/flutter_pty.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -150,6 +151,7 @@ class LinuxEnvironment {
     Future<(int?, String)> probe(
       List<String> args, {
       required bool noSeccomp,
+      Duration timeout = const Duration(seconds: 12),
     }) async {
       try {
         final process = await Process.start(
@@ -176,7 +178,7 @@ class LinuxEnvironment {
             .transform(const Utf8Decoder(allowMalformed: true))
             .listen(out.write, onDone: finished);
         final code = await process.exitCode.timeout(
-          const Duration(seconds: 12),
+          timeout,
           onTimeout: () {
             process.kill(ProcessSignal.sigkill);
             return -999;
@@ -198,11 +200,6 @@ class LinuxEnvironment {
 
     final tests = <(String, List<String>, bool)>[
       ('proot --version', ['--version'], false),
-      (
-        'verbose run',
-        ['-v', '1', '--rootfs=$rootfs', '-0', '/bin/busybox', 'echo', 'OK'],
-        false,
-      ),
       (
         'busybox in rootfs',
         ['--rootfs=$rootfs', '-0', '/bin/busybox', 'echo', 'OK'],
@@ -235,6 +232,16 @@ class LinuxEnvironment {
       ),
     ];
 
+    final full = _prootArguments();
+    final options = full.takeWhile((a) => a != '/usr/bin/env').toList();
+    final envPart = full.skipWhile((a) => a != '/usr/bin/env').toList();
+    final envPrefix = envPart.takeWhile((a) => a != '/bin/sh').toList();
+    tests.add((
+      'env -i + sh -c',
+      [...options, ...envPrefix, '/bin/sh', '-c', 'echo OK'],
+      false,
+    ));
+
     final results = <String, bool>{};
     for (final (name, args, noSeccomp) in tests) {
       line('\x1b[1mtest:\x1b[0m    $name ...');
@@ -246,10 +253,23 @@ class LinuxEnvironment {
         '    ${ok ? '\x1b[32mOK\x1b[0m' : '\x1b[31mFAILED\x1b[0m'} '
         '(exit ${code ?? 'timeout'})',
       );
-      if ((!ok || name == 'verbose run') && output.isNotEmpty) {
-        line('    ${tail(output)}');
+      if (!ok && output.isNotEmpty) {
+        line('    ${tail(_visible(output))}');
       }
     }
+
+    // The real tab command, first as a plain process, then in a terminal.
+    line('\x1b[1mtest:\x1b[0m    launch.sh, no terminal (10 s) ...');
+    final (launchCode, launchOut) = await probe(
+      full,
+      noSeccomp: false,
+      timeout: const Duration(seconds: 10),
+    );
+    line('    exit ${launchCode ?? 'timeout'}, output:');
+    line('    ${tail(_visible(launchOut))}');
+
+    line('\x1b[1mtest:\x1b[0m    launch.sh in a terminal (10 s) ...');
+    line('    ${tail(_visible(await _probeInPty(full)))}');
 
     final normal = results['full options'] ?? false;
     final noSeccomp = results['full options, no seccomp'] ?? false;
@@ -544,6 +564,57 @@ class LinuxEnvironment {
     } finally {
       client.close();
     }
+  }
+
+  /// Makes control characters visible in a report.
+  static String _visible(String text) => text
+      .replaceAll('\x1b', '^[')
+      .replaceAll('\x07', '^G')
+      .replaceAll('\r', '');
+
+  /// Runs the Linux tab's command in a pseudo terminal, exactly like a tab,
+  /// and returns what it printed within [seconds].
+  Future<String> _probeInPty(List<String> args, {int seconds = 10}) async {
+    final out = StringBuffer();
+    Pty? pty;
+    try {
+      final support = Directory(baseDir).parent.path;
+      pty = Pty.start(
+        _prootPath,
+        arguments: args,
+        workingDirectory: baseDir,
+        environment: {
+          ...Platform.environment,
+          'TERM': 'xterm-256color',
+          'COLORTERM': 'truecolor',
+          'HOME': support,
+          ...prootEnvironment(),
+        }..remove('LD_PRELOAD'),
+        rows: 24,
+        columns: 80,
+      );
+      final sub = pty.output
+          .cast<List<int>>()
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .listen(out.write);
+      var exited = false;
+      unawaited(
+        pty.exitCode.then((code) {
+          exited = true;
+          out.write('\n[exit $code]');
+        }),
+      );
+      for (var i = 0; i < seconds * 10 && !exited; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      if (!exited) out.write('\n[still running after ${seconds}s]');
+      await sub.cancel();
+    } catch (e) {
+      out.write('failed to start: $e');
+    } finally {
+      pty?.kill(ProcessSignal.sigkill);
+    }
+    return out.toString().trim();
   }
 
   static String _formatSize(int bytes) =>
