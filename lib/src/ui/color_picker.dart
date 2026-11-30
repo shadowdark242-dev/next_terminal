@@ -141,38 +141,37 @@ class _IconColorPickerState extends State<IconColorPicker> {
       children: [
         Row(
           children: [
-            const Text('Icon color'),
-            const Spacer(),
+            const Text(
+              'Preview',
+              style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+            ),
+            const SizedBox(width: 8),
             Icon(Icons.terminal, color: current ?? AppColors.accent, size: 22),
           ],
         ),
         const SizedBox(height: 8),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final name in [...iconPalettes.keys, 'Custom'])
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    label: Text(name),
-                    visualDensity: VisualDensity.compact,
-                    selected: name == 'Custom'
-                        ? _custom
-                        : (!_custom && _palette == name),
-                    onSelected: (_) => setState(() {
-                      if (name == 'Custom') {
-                        _custom = true;
-                        _setCustom(_hsv);
-                      } else {
-                        _custom = false;
-                        _palette = name;
-                      }
-                    }),
-                  ),
-                ),
-            ],
-          ),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final name in [...iconPalettes.keys, 'Custom'])
+              ChoiceChip(
+                label: Text(name),
+                visualDensity: VisualDensity.compact,
+                selected: name == 'Custom'
+                    ? _custom
+                    : (!_custom && _palette == name),
+                onSelected: (_) => setState(() {
+                  if (name == 'Custom') {
+                    _custom = true;
+                    _setCustom(_hsv);
+                  } else {
+                    _custom = false;
+                    _palette = name;
+                  }
+                }),
+              ),
+          ],
         ),
         const SizedBox(height: 10),
         if (!_custom)

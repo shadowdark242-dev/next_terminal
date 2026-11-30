@@ -58,6 +58,37 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
     super.dispose();
   }
 
+  Future<void> _pickColor() async {
+    var picked = _color;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          scrollable: true,
+          title: const Text('Icon color'),
+          content: SizedBox(
+            width: 420,
+            child: IconColorPicker(
+              value: picked,
+              onChanged: (color) => setDialogState(() => picked = color),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) setState(() => _color = picked);
+  }
+
   void _submit() {
     final command = _command.text.trimRight();
     if (command.trim().isEmpty) return;
@@ -85,7 +116,33 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
     return AlertDialog(
       // Lets the dialog scroll when the on-screen keyboard takes space.
       scrollable: true,
-      title: Text(isEdit ? 'Edit command' : 'Add new command'),
+      title: Row(
+        children: [
+          Expanded(child: Text(isEdit ? 'Edit command' : 'Add new command')),
+          // Compact color choice: tap the dot to open the palettes.
+          Tooltip(
+            message: 'Icon color',
+            child: InkResponse(
+              onTap: _pickColor,
+              radius: 24,
+              child: Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: _color ?? AppColors.accent,
+                  border: Border.all(color: AppColors.text, width: 2),
+                ),
+                child: const Icon(
+                  Icons.palette_outlined,
+                  size: 16,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
       content: SizedBox(
         width: 460,
         child: Column(
@@ -114,11 +171,6 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
                 hintStyle: _hintStyle,
               ),
               onSubmitted: (_) => _submit(),
-            ),
-            const SizedBox(height: 16),
-            IconColorPicker(
-              value: _color,
-              onChanged: (color) => setState(() => _color = color),
             ),
             const SizedBox(height: 8),
             SwitchListTile(
