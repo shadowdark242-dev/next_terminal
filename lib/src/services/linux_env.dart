@@ -143,7 +143,14 @@ class LinuxEnvironment {
     line(
       'files:   ${indent(await sh('ls -lad "$rootfs/bin/busybox" "$rootfs/usr/bin/env" "$rootfs/root" "$rootfs/lib"/* 2>&1 | head -20'))}',
     );
-    line('mode:    ${useRoot ? 'root (chroot)' : 'proot'}');
+    final root = await checkRoot();
+    line(
+      'root:    ${switch (root) {
+        RootStatus.granted => 'available (new Linux tabs use chroot)',
+        RootStatus.denied => 'found but not granted to Next Terminal',
+        RootStatus.none => 'not available',
+      }}',
+    );
     line(
       'rootfs:  ${isInstalled ? 'installed' : 'not installed'}, setup '
       '${File('$rootfs/var/lib/next-terminal/setup-done').existsSync() ? 'done' : 'not done'}',
@@ -268,9 +275,26 @@ class LinuxEnvironment {
     );
     line('    exit ${launchCode ?? 'timeout'}, output:');
     line('    ${tail(_visible(launchOut))}');
+    final forkBroken = launchOut.contains("can't fork");
 
     line('\x1b[1mtest:\x1b[0m    launch.sh in a terminal (10 s) ...');
     line('    ${tail(_visible(await _probeInPty(full)))}');
+
+    if (forkBroken) {
+      line('');
+      line(
+        '\x1b[33mThis kernel breaks proot: programs inside cannot start other '
+        'programs ("can\'t fork").\x1b[0m',
+      );
+      line(
+        root == RootStatus.granted
+            ? 'Root is available: close this tab and open a new Linux tab '
+                  '(+), it will use chroot.'
+            : 'If the phone is rooted, allow Next Terminal in your root manager '
+                  '(KernelSU: Superuser list), then open a new Linux tab.',
+      );
+      return false;
+    }
 
     final normal = results['full options'] ?? false;
     final noSeccomp = results['full options, no seccomp'] ?? false;
