@@ -456,6 +456,10 @@ class _HomePageState extends State<HomePage> {
                         // Letters and symbols work best with the plain
                         // text keyboard on phones.
                         keyboardType: TextInputType.visiblePassword,
+                        // Soft keyboards do not report Backspace on an empty
+                        // field; keep two placeholder characters so every
+                        // Backspace arrives as a deletion.
+                        deleteDetection: Platform.isAndroid || Platform.isIOS,
                         onSecondaryTapUp: (details, _) =>
                             _showTerminalMenu(details.globalPosition),
                         shortcuts: const {},

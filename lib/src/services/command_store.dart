@@ -12,6 +12,7 @@ class CommandStore extends ChangeNotifier {
   CommandStore._(this._prefs);
 
   static const _savedKey = 'saved_commands_v1';
+  static const _insertMigrationKey = 'insert_on_tap_migrated';
   static const _historyKey = 'command_history_v1';
   static const _defaultShellKey = 'default_shell';
   static const _fontSizeKey = 'font_size';
@@ -54,6 +55,16 @@ class CommandStore extends ChangeNotifier {
       }
     }
     _history.addAll(_prefs.getStringList(_historyKey) ?? const []);
+
+    // Version 1.0 ran commands on tap. Commands are now only typed into the
+    // prompt by default.
+    if (!(_prefs.getBool(_insertMigrationKey) ?? false)) {
+      for (var i = 0; i < _saved.length; i++) {
+        _saved[i] = _saved[i].copyWith(runImmediately: false);
+      }
+      _writeSaved();
+      _prefs.setBool(_insertMigrationKey, true);
+    }
   }
 
   List<SavedCommand> _defaultCommands() {

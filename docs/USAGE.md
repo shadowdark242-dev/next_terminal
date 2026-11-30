@@ -23,7 +23,7 @@
 
 | Do this | Result |
 | --- | --- |
-| Click a command | Runs it in the current tab |
+| Click a command | Types it into the prompt of the current tab (press Enter to run) |
 | Right-click / long-press / ⋮ button | Run, insert without running, copy, edit, move, delete |
 | Swipe left (phone) | Delete, with *Undo* |
 | **Add New Command** or `+` | Opens the editor |
@@ -34,8 +34,9 @@ In the editor:
 - **Command** — exactly what is typed into the shell. Multi-line snippets are
   allowed; they are sent as a single paste.
 - **Name** — optional label shown instead of the command.
-- **Run immediately** — when off, clicking only types the command so you can
-  edit arguments before pressing Enter. Such commands show a ⌨ mark.
+- **Run on tap** — off by default: clicking only types the command so you
+  can edit it before pressing Enter. When on, the command runs right away and
+  shows a ▶ mark. *Run* is always available in the command's menu.
 
 ## Recent commands
 

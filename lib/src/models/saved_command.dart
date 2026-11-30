@@ -4,7 +4,7 @@ class SavedCommand {
     required this.id,
     required this.command,
     this.label = '',
-    this.runImmediately = true,
+    this.runImmediately = false,
   });
 
   final String id;
@@ -16,7 +16,8 @@ class SavedCommand {
   final String label;
 
   /// When `true` clicking the item presses Enter after inserting it.
-  /// When `false` the command is only typed so it can be edited first.
+  /// By default (`false`) the command is only typed into the prompt so it can
+  /// be edited before pressing Enter.
   final bool runImmediately;
 
   String get displayName => label.trim().isEmpty ? command : label;
@@ -38,7 +39,7 @@ class SavedCommand {
     'id': id,
     'command': command,
     'label': label,
-    'runImmediately': runImmediately,
+    'autoRun': runImmediately,
   };
 
   factory SavedCommand.fromJson(Map<String, Object?> json) {
@@ -48,7 +49,7 @@ class SavedCommand {
           DateTime.now().microsecondsSinceEpoch.toString(),
       command: json['command'] as String? ?? '',
       label: json['label'] as String? ?? '',
-      runImmediately: json['runImmediately'] as bool? ?? true,
+      runImmediately: json['autoRun'] as bool? ?? false,
     );
   }
 }

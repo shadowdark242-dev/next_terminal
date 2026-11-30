@@ -24,8 +24,8 @@ use all the time, so they are one click away.
 - **Real shell, native window.** Uses a pseudo terminal (ConPTY on Windows,
   `forkpty` on Linux and Android), so interactive programs, colors, `vim`,
   `htop`, `ssh`, `git` prompts and so on behave like in any good terminal.
-- **Saved commands sidebar.** Click to run, or mark a command as "insert only"
-  to type it without pressing Enter so you can edit it first. Give commands
+- **Saved commands sidebar.** Click to type a command into the prompt, edit it
+  if needed and press Enter, or mark it "run on tap". Give commands
   friendly names, reorder, edit and delete them.
 - **Recent commands.** Every command you submit is picked up automatically
   (including tab completion and history recall) and listed newest first. Save

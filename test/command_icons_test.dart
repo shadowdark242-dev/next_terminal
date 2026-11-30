@@ -6,8 +6,10 @@ void main() {
   test('picks icons by program name', () {
     expect(iconForCommand('git status'), Icons.account_tree_outlined);
     expect(iconForCommand('sudo apt update'), Icons.inventory_2_outlined);
-    expect(iconForCommand(r'C:\Tools\docker.exe ps'),
-        Icons.directions_boat_outlined);
+    expect(
+      iconForCommand(r'C:\Tools\docker.exe ps'),
+      Icons.directions_boat_outlined,
+    );
     expect(iconForCommand('something-unknown'), Icons.terminal);
   });
 }

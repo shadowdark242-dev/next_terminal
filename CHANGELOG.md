@@ -15,4 +15,6 @@ First version.
   paste key, ⋮ menu, command menu button and swipe-to-delete with undo.
 - Fixed: long-press on a sidebar command did nothing on touch screens.
 - Fixed: characters were doubled when typing fast.
+- Fixed: Backspace on Android soft keyboards.
+- Tapping a command now types it into the prompt instead of running it.
 - GitHub Actions builds for all three platforms and releases on `v*` tags.

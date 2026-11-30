@@ -23,4 +23,12 @@ void main() {
       'List',
     );
   });
+
+  test('commands are inserted, not run, by default', () {
+    expect(SavedCommand(id: '1', command: 'ls').runImmediately, isFalse);
+    expect(
+      SavedCommand.fromJson({'id': '1', 'command': 'ls'}).runImmediately,
+      isFalse,
+    );
+  });
 }

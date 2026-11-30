@@ -41,7 +41,7 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
       text: widget.existing?.command ?? widget.initialCommand,
     );
     _label = TextEditingController(text: widget.existing?.label ?? '');
-    _runImmediately = widget.existing?.runImmediately ?? true;
+    _runImmediately = widget.existing?.runImmediately ?? false;
   }
 
   @override
@@ -107,9 +107,9 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
               contentPadding: EdgeInsets.zero,
               value: _runImmediately,
               onChanged: (value) => setState(() => _runImmediately = value),
-              title: const Text('Run immediately'),
+              title: const Text('Run on tap'),
               subtitle: const Text(
-                'Off: the command is only typed so you can edit it first.',
+                'Off: tapping only types the command, you press Enter.',
                 style: TextStyle(color: AppColors.textMuted, fontSize: 12),
               ),
             ),
