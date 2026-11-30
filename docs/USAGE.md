@@ -34,6 +34,9 @@ In the editor:
 - **Command** — exactly what is typed into the shell. Multi-line snippets are
   allowed; they are sent as a single paste.
 - **Name** — optional label shown instead of the command.
+- **Icon color** — pick from the Default, Pastel, Neon or Earth palettes,
+  or choose *Custom* to set hue, saturation and brightness or type a hex
+  color. The crossed-out swatch resets it to the theme color.
 - **Run on tap** — off by default: clicking only types the command so you
   can edit it before pressing Enter. When on, the command runs right away and
   shows a ▶ mark. *Run* is always available in the command's menu.

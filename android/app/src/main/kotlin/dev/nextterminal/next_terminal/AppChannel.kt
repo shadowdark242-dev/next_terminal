@@ -55,8 +55,26 @@ object AppChannel {
                 }
                 "updateSessions" -> {
                     val count = call.argument<Int>("count") ?: 0
-                    TerminalService.update(app, count)
-                    result.success(null)
+                    try {
+                        TerminalService.update(app, count)
+                        result.success(null)
+                    } catch (e: Exception) {
+                        TerminalService.lastError = e.toString()
+                        result.error("service", e.toString(), null)
+                    }
+                }
+                "serviceStatus" -> {
+                    val manager = app.getSystemService(Context.NOTIFICATION_SERVICE)
+                        as android.app.NotificationManager
+                    result.success(
+                        mapOf(
+                            "running" to TerminalService.running,
+                            "error" to TerminalService.lastError,
+                            "notificationsEnabled" to
+                                (Build.VERSION.SDK_INT < Build.VERSION_CODES.N ||
+                                    manager.areNotificationsEnabled()),
+                        ),
+                    )
                 }
                 "moveToBack" -> {
                     activity.get()?.moveTaskToBack(true)

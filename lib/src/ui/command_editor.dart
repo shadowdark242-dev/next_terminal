@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/saved_command.dart';
 import 'app_theme.dart';
+import 'color_picker.dart';
 
 /// Shows a dialog to create or edit a saved command.
 /// Returns `null` when the user cancels.
@@ -36,6 +37,7 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
   late final TextEditingController _command;
   late final TextEditingController _label;
   late bool _runImmediately;
+  Color? _color;
 
   @override
   void initState() {
@@ -45,6 +47,8 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
     );
     _label = TextEditingController(text: widget.existing?.label ?? '');
     _runImmediately = widget.existing?.runImmediately ?? false;
+    final color = widget.existing?.color;
+    _color = color == null ? null : Color(color);
   }
 
   @override
@@ -63,12 +67,14 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
             command: command,
             label: _label.text.trim(),
             runImmediately: _runImmediately,
+            color: () => _color?.toARGB32(),
           )
         : SavedCommand(
             id: DateTime.now().microsecondsSinceEpoch.toString(),
             command: command,
             label: _label.text.trim(),
             runImmediately: _runImmediately,
+            color: _color?.toARGB32(),
           );
     Navigator.of(context).pop(result);
   }
@@ -108,6 +114,11 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
                 hintStyle: _hintStyle,
               ),
               onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: 16),
+            IconColorPicker(
+              value: _color,
+              onChanged: (color) => setState(() => _color = color),
             ),
             const SizedBox(height: 8),
             SwitchListTile(

@@ -24,5 +24,8 @@ First version.
 - Android: sessions keep running in the background with a Termux-style
   notification (Exit, Acquire/Release wakelock); Back moves the app to the
   background instead of closing sessions.
+- Icon colors for saved commands: palettes plus a custom color picker.
+- About dialog with the build number; the app explains when the background
+  notification cannot be shown.
 - Tapping a command now types it into the prompt instead of running it.
 - GitHub Actions builds for all three platforms and releases on `v*` tags.

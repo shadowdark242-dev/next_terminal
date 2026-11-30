@@ -10,6 +10,7 @@ import '../services/command_store.dart';
 import '../services/linux_env.dart';
 import '../services/shells.dart';
 import '../terminal/terminal_session.dart';
+import '../version.dart';
 import 'app_theme.dart';
 import 'command_editor.dart';
 import 'extra_keys_bar.dart';
@@ -67,9 +68,56 @@ class _HomePageState extends State<HomePage> {
   /// notification ("N sessions", Exit, wake lock) match, like in Termux.
   void _reportSessions() {
     if (!Platform.isAndroid) return;
+    final count = _sessions.length;
     _android
-        .invokeMethod<void>('updateSessions', {'count': _sessions.length})
-        .catchError((_) {});
+        .invokeMethod<void>('updateSessions', {'count': count})
+        .then((_) {
+          if (count > 0 && !_serviceChecked) {
+            _serviceChecked = true;
+            Future<void>.delayed(
+              const Duration(seconds: 2),
+              _checkNotificationService,
+            );
+          }
+        })
+        .catchError((Object e) {
+          _showMessage('Background service failed: $e');
+        });
+  }
+
+  bool _serviceChecked = false;
+
+  /// Explains why the "N sessions" notification is missing, if it is.
+  Future<void> _checkNotificationService() async {
+    try {
+      final status = await _android.invokeMapMethod<String, Object?>(
+        'serviceStatus',
+      );
+      if (status == null || !mounted) return;
+      if (status['notificationsEnabled'] == false) {
+        _showMessage(
+          'Notifications are turned off for Next Terminal, so sessions may '
+          'stop in the background.',
+          action: SnackBarAction(
+            label: 'SETTINGS',
+            onPressed: () => const AndroidStorage().openAppSettings(),
+          ),
+        );
+      } else if (status['error'] != null) {
+        _showMessage('Background service failed: ${status['error']}');
+      }
+    } catch (_) {}
+  }
+
+  void _showMessage(String text, {SnackBarAction? action}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        action: action,
+        duration: const Duration(seconds: 8),
+      ),
+    );
   }
 
   /// "Exit" in the notification: end every session and close the app.
@@ -466,6 +514,14 @@ class _HomePageState extends State<HomePage> {
         await const AndroidStorage().openAppSettings();
       case 'linux-reset':
         await _resetLinux();
+      case 'about':
+        if (mounted) {
+          showAboutDialog(
+            context: context,
+            applicationName: 'Next Terminal',
+            applicationVersion: appVersion,
+          );
+        }
       case 'linux-diagnose':
         // Shown in a dialog: writing into a terminal whose shell is running
         // would garble both the report and the shell's own output.
@@ -806,6 +862,8 @@ class _TabStrip extends StatelessWidget {
                   'Reset Linux environment',
                 ),
               ],
+              const PopupMenuDivider(),
+              _item('about', Icons.info_outline, 'About'),
             ],
           ),
           const SizedBox(width: 4),

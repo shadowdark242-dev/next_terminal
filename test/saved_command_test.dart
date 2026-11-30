@@ -31,4 +31,11 @@ void main() {
       isFalse,
     );
   });
+
+  test('icon color round-trips and can be cleared', () {
+    final c = SavedCommand(id: '1', command: 'ls', color: 0xFF39FF14);
+    expect(SavedCommand.fromJson(c.toJson()).color, 0xFF39FF14);
+    expect(c.copyWith(color: () => null).color, isNull);
+    expect(c.copyWith(label: 'x').color, 0xFF39FF14);
+  });
 }

@@ -292,6 +292,9 @@ class _CommandSidebarState extends State<CommandSidebar> {
                                 ? null
                                 : command.command,
                             icon: iconForCommand(command.command),
+                            iconColor: command.color == null
+                                ? null
+                                : Color(command.color!),
                             // Only commands that run on tap get a mark.
                             trailing: command.runImmediately
                                 ? Icons.play_arrow_rounded
@@ -407,6 +410,7 @@ class _CommandTile extends StatefulWidget {
     required this.onMenu,
     this.subtitle,
     this.trailing,
+    this.iconColor,
     this.muted = false,
   });
 
@@ -414,6 +418,7 @@ class _CommandTile extends StatefulWidget {
   final String? subtitle;
   final IconData icon;
   final IconData? trailing;
+  final Color? iconColor;
   final bool muted;
   final VoidCallback onTap;
   final ValueChanged<Offset> onMenu;
@@ -459,9 +464,11 @@ class _CommandTileState extends State<_CommandTile> {
                       Icon(
                         widget.icon,
                         size: 18,
-                        color: widget.muted
-                            ? AppColors.textMuted
-                            : AppColors.accent,
+                        color:
+                            widget.iconColor ??
+                            (widget.muted
+                                ? AppColors.textMuted
+                                : AppColors.accent),
                       ),
                       const SizedBox(width: 12),
                       Expanded(

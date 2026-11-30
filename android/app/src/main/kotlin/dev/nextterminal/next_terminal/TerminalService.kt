@@ -34,11 +34,19 @@ class TerminalService : Service() {
             ACTION_WAKE_LOCK -> acquireWakeLock()
             ACTION_WAKE_UNLOCK -> releaseWakeLock()
         }
-        startForeground(NOTIFICATION_ID, buildNotification())
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification())
+            running = true
+            lastError = null
+        } catch (e: Exception) {
+            lastError = e.toString()
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        running = false
         releaseWakeLock()
         super.onDestroy()
     }
@@ -139,6 +147,9 @@ class TerminalService : Service() {
         private const val ACTION_WAKE_LOCK = "dev.nextterminal.WAKE_LOCK"
         private const val ACTION_WAKE_UNLOCK = "dev.nextterminal.WAKE_UNLOCK"
         private const val EXTRA_COUNT = "count"
+
+        @Volatile var running = false
+        @Volatile var lastError: String? = null
 
         fun update(context: Context, count: Int) {
             if (count <= 0) {
