@@ -75,8 +75,33 @@ class LinuxEnvironment {
   /// Runs when a Linux tab printed nothing for a while: checks proot in a few
   /// configurations, prints a report into the terminal and switches to a
   /// configuration that works. Returns `true` to restart the tab.
-  Future<bool> diagnose(void Function(String) write) async {
+  Future<bool> diagnose(void Function(String) terminalWrite) async {
+    // Everything is also collected as plain text and copied to the
+    // clipboard, so the report is easy to send.
+    final report = StringBuffer();
+    void write(String text) {
+      terminalWrite(text);
+      report.write(
+        text.replaceAll(RegExp(r'\x1b\[[0-9;]*m'), '').replaceAll('\r', ''),
+      );
+    }
+
     void line(String text) => write('$text\r\n');
+    try {
+      return await _diagnose(write, line);
+    } finally {
+      await Clipboard.setData(ClipboardData(text: report.toString()));
+      terminalWrite(
+        '\x1b[36mThe report was copied to the clipboard; paste it into a '
+        'message.\x1b[0m\r\n',
+      );
+    }
+  }
+
+  Future<bool> _diagnose(
+    void Function(String) write,
+    void Function(String) line,
+  ) async {
     line('');
     line('\x1b[33mLinux is not responding. Running diagnostics...\x1b[0m');
 
@@ -390,6 +415,10 @@ class LinuxEnvironment {
     await _writeSupportFiles();
     await File(_readyMarker).writeAsString(release.file);
     step('Done. Starting Linux...');
+    line(
+      '\x1b[90m    (if nothing happens within 10 seconds, diagnostics run '
+      'automatically)\x1b[0m',
+    );
     line('');
   }
 
@@ -533,6 +562,7 @@ class _LinuxShellProfile extends ShellProfile {
         unsetEnvironment: const {'LD_PRELOAD'},
         // launch.sh sets this title first thing.
         readyMarker: '\x1b]0;Linux (Alpine)\x07',
+        startTimeout: const Duration(seconds: 10),
       );
 
   final LinuxEnvironment linux;
