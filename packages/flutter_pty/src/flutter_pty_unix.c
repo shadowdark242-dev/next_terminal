@@ -10,6 +10,12 @@
 #include <sys/wait.h>
 
 #include "forkpty.h"
+
+#include <dirent.h>
+#include <string.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <unistd.h>
 #include "flutter_pty.h"
 
 #include "include/dart_api.h"
@@ -173,6 +179,39 @@ FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
 
     if (pid == 0)
     {
+        // --- next_terminal patch: prepare the child like Termux does
+        // (termux-app terminal-emulator/src/main/jni/termux.c).
+        //
+        // Clear signals the app process may have blocked; a blocked mask is
+        // inherited across exec and breaks programs that depend on signals,
+        // e.g. proot (ptrace) hangs. Also restore default dispositions,
+        // since ignored signals (SIGPIPE in the Dart VM) survive exec too.
+        sigset_t signals_to_unblock;
+        sigfillset(&signals_to_unblock);
+        sigprocmask(SIG_UNBLOCK, &signals_to_unblock, 0);
+        for (int sig = 1; sig < NSIG; sig++)
+        {
+            signal(sig, SIG_DFL);
+        }
+
+        // Do not leak the app's file descriptors into the shell.
+        DIR *self_dir = opendir("/proc/self/fd");
+        if (self_dir != NULL)
+        {
+            int self_dir_fd = dirfd(self_dir);
+            struct dirent *entry;
+            while ((entry = readdir(self_dir)) != NULL)
+            {
+                int fd = atoi(entry->d_name);
+                if (fd > 2 && fd != self_dir_fd)
+                {
+                    close(fd);
+                }
+            }
+            closedir(self_dir);
+        }
+        // --- end of next_terminal patch
+
         set_environment(options->environment);
 
         if (options->working_directory != NULL && strlen(options->working_directory) > 0)
@@ -180,12 +219,12 @@ FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
             chdir(options->working_directory);
         }
 
-        int ok = execvp(options->executable, options->arguments);
+        execvp(options->executable, options->arguments);
 
-        if (ok < 0)
-        {
-            perror("execvp");
-        }
+        // Only reached if exec failed. Never fall through: the child is a
+        // copy of the whole app process.
+        perror("execvp");
+        _exit(127);
     }
 
     PtyHandle *handle = (PtyHandle *)malloc(sizeof(PtyHandle));
