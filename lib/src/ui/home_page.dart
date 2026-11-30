@@ -49,11 +49,49 @@ class _HomePageState extends State<HomePage> {
       ? null
       : _sessions[_active.clamp(0, _sessions.length - 1)];
 
+  static const _android = MethodChannel('next_terminal/android');
+
   @override
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _onResume);
+    if (Platform.isAndroid) {
+      _android.setMethodCallHandler((call) async {
+        if (call.method == 'exitRequested') await _exitAll();
+      });
+    }
     _init();
+  }
+
+  /// Tells Android how many sessions run, so the foreground service and its
+  /// notification ("N sessions", Exit, wake lock) match, like in Termux.
+  void _reportSessions() {
+    if (!Platform.isAndroid) return;
+    _android
+        .invokeMethod<void>('updateSessions', {'count': _sessions.length})
+        .catchError((_) {});
+  }
+
+  /// "Exit" in the notification: end every session and close the app.
+  Future<void> _exitAll() async {
+    for (final session in _sessions) {
+      session.removeListener(_onSessionChanged);
+      session.dispose();
+    }
+    for (final node in _focusNodes.values) {
+      node.dispose();
+    }
+    _focusNodes.clear();
+    if (mounted) {
+      setState(() {
+        _sessions.clear();
+        _active = 0;
+      });
+    } else {
+      _sessions.clear();
+    }
+    _reportSessions();
+    await _android.invokeMethod<void>('finish').catchError((_) {});
   }
 
   Future<void> _init() async {
@@ -121,6 +159,8 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _onResume() async {
     if (!Platform.isAndroid) return;
+    // After "Exit" the engine stays alive; reopening starts a fresh tab.
+    if (_ready && _sessions.isEmpty) _newTab();
     final had = _hasStorage;
     _hasStorage = await const AndroidStorage().hasAccess();
     if (_hasStorage && _workingDirectory != null) {
@@ -161,6 +201,7 @@ class _HomePageState extends State<HomePage> {
       _sessions.add(session);
       _active = _sessions.length - 1;
     });
+    _reportSessions();
     // Start after the first layout so the PTY gets the real window size.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       session.start();
@@ -178,6 +219,7 @@ class _HomePageState extends State<HomePage> {
       if (_active >= _sessions.length) _active = _sessions.length - 1;
       if (_active < 0) _active = 0;
     });
+    _reportSessions();
     if (_sessions.isEmpty) {
       _newTab();
     } else {
@@ -529,7 +571,7 @@ class _HomePageState extends State<HomePage> {
       ],
     );
 
-    return Scaffold(
+    final scaffold = Scaffold(
       key: _scaffoldKey,
       drawer: narrow ? Drawer(width: 300, child: sidebar) : null,
       body: SafeArea(
@@ -559,6 +601,16 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
       ),
+    );
+
+    if (!Platform.isAndroid) return scaffold;
+    // Like Termux: Back sends the app to the background, sessions keep running.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _android.invokeMethod<void>('moveToBack');
+      },
+      child: scaffold,
     );
   }
 }

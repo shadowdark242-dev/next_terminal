@@ -21,5 +21,8 @@ First version.
 - Android: root mode — with root (KernelSU/Magisk) Linux runs in a real
   chroot in a private mount namespace instead of proot.
 - Fixed: PTY children inherited the app's blocked signals and descriptors.
+- Android: sessions keep running in the background with a Termux-style
+  notification (Exit, Acquire/Release wakelock); Back moves the app to the
+  background instead of closing sessions.
 - Tapping a command now types it into the prompt instead of running it.
 - GitHub Actions builds for all three platforms and releases on `v*` tags.

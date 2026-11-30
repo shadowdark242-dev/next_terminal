@@ -84,6 +84,18 @@ packages/
    than executed directly from app storage. On the first start `launch.sh`
    runs `setup.sh` (`apk update`, install `bash`), then `exec bash -l`.
 
+## Background sessions on Android
+
+Terminal sessions live in Dart, so the Flutter engine must outlive the
+activity. `NextTerminalApp` creates the engine once per process and puts it
+in `FlutterEngineCache`; `MainActivity` only attaches to it and never
+destroys it. `TerminalService` is a foreground service that keeps the
+process alive while sessions exist and shows the Termux-style notification
+(*N sessions*, *Exit*, *Acquire/Release wakelock* with a partial wake lock
+and a Wi-Fi lock). Dart reports the session count over the
+`next_terminal/android` channel (`AppChannel.kt`); *Exit* calls back into
+Dart (`exitRequested`), which closes the sessions and finishes the task.
+
 ## Recent command detection
 
 Re-implementing every shell's line editor is not practical, so

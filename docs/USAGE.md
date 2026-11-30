@@ -79,6 +79,12 @@ Linux). When a shell exits, press Enter in the tab to restart it.
 
 ## Android
 
+- **Background sessions.** While a tab is open, a notification shows
+  "Next Terminal — N sessions", like Termux. Sessions (and servers started in
+  them) keep running when you leave the app; *Back* only moves the app to the
+  background. Notification buttons: **Exit** closes all sessions and the app,
+  **Acquire wakelock** keeps the CPU and Wi-Fi awake while the screen is off
+  (tap **Release wakelock** to undo). Tap the notification to return.
 - Tap the terminal to show the keyboard. The extra-keys row gives you `ESC`,
   `TAB`, `CTRL`, `^C`, arrows, `HOME`, `END` and common symbols.
 - `CTRL` is sticky: tap it, then a letter (for example `CTRL` then `d` sends
