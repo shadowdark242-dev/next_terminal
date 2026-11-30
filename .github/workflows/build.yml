@@ -5,6 +5,11 @@ name: Build
 # with all the binaries attached.
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Publish a release with this tag (e.g. v1.0.0); leave empty for a plain build'
+        required: false
+        default: ''
   pull_request:
   push:
     branches: [main]
@@ -53,6 +58,7 @@ jobs:
         with:
           name: next-terminal-windows-x64
           path: next-terminal-windows-x64.zip
+          retention-days: 7
 
   linux:
     name: Linux
@@ -76,6 +82,7 @@ jobs:
         with:
           name: next-terminal-linux-x64
           path: next-terminal-linux-x64.tar.gz
+          retention-days: 7
 
   android:
     name: Android
@@ -86,7 +93,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -116,10 +123,11 @@ jobs:
         with:
           name: next-terminal-android
           path: next-terminal-android-*.apk
+          retention-days: 7
 
   release:
     name: Publish release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
     needs: [windows, linux, android]
     runs-on: ubuntu-latest
     permissions:
@@ -132,4 +140,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: Next Terminal ${{ inputs.release_tag || github.ref_name }}
           generate_release_notes: true
