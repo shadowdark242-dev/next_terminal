@@ -1,0 +1,26 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:next_terminal/src/models/saved_command.dart';
+
+void main() {
+  test('round-trips through JSON', () {
+    final command = SavedCommand(
+      id: '42',
+      command: 'git status',
+      label: 'Status',
+      runImmediately: false,
+    );
+    final copy = SavedCommand.fromJson(command.toJson());
+    expect(copy.id, '42');
+    expect(copy.command, 'git status');
+    expect(copy.label, 'Status');
+    expect(copy.runImmediately, isFalse);
+  });
+
+  test('display name falls back to the command', () {
+    expect(SavedCommand(id: '1', command: 'ls -la').displayName, 'ls -la');
+    expect(
+      SavedCommand(id: '1', command: 'ls -la', label: 'List').displayName,
+      'List',
+    );
+  });
+}

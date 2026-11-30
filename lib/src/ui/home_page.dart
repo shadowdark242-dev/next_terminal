@@ -1,0 +1,622 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:xterm/xterm.dart';
+
+import '../services/command_store.dart';
+import '../services/shells.dart';
+import '../terminal/terminal_session.dart';
+import 'app_theme.dart';
+import 'command_editor.dart';
+import 'extra_keys_bar.dart';
+import 'sidebar.dart';
+
+/// The main window: command sidebar on the left, terminal tabs on the right.
+class HomePage extends StatefulWidget {
+  const HomePage({super.key, required this.store});
+
+  final CommandStore store;
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  static const _narrowBreakpoint = 720.0;
+  static const _minSidebar = 200.0;
+  static const _maxSidebar = 520.0;
+
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _sessions = <TerminalSession>[];
+  final _focusNodes = <int, FocusNode>{};
+  List<ShellProfile> _shells = const [];
+  int _active = 0;
+  int _nextId = 1;
+  String? _workingDirectory;
+  Map<String, String> _extraEnv = const {};
+  bool _ready = false;
+  late double _sidebarWidth = widget.store.sidebarWidth;
+
+  CommandStore get store => widget.store;
+  TerminalSession? get _current =>
+      _sessions.isEmpty ? null : _sessions[_active.clamp(0, _sessions.length - 1)];
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    _shells = await const ShellDetector().detect();
+
+    if (Platform.isAndroid) {
+      // Apps can only write inside their own sandbox on Android, so use the
+      // app's private files directory as the home directory.
+      final home = await getApplicationSupportDirectory();
+      final tmp = await getTemporaryDirectory();
+      _workingDirectory = home.path;
+      _extraEnv = {'HOME': home.path, 'TMPDIR': tmp.path};
+    } else {
+      final env = Platform.environment;
+      _workingDirectory = Platform.isWindows ? env['USERPROFILE'] : env['HOME'];
+    }
+
+    if (!mounted) return;
+    setState(() => _ready = true);
+    _newTab();
+  }
+
+  ShellProfile get _defaultShell {
+    final id = store.defaultShellId;
+    return _shells.firstWhere(
+      (s) => s.id == id,
+      orElse: () => _shells.first,
+    );
+  }
+
+  void _newTab([ShellProfile? shell]) {
+    final session = TerminalSession(
+      id: _nextId++,
+      shell: shell ?? _defaultShell,
+      workingDirectory: _workingDirectory,
+      extraEnvironment: _extraEnv,
+      onCommand: store.addToHistory,
+    );
+    session.addListener(_onSessionChanged);
+    _focusNodes[session.id] = FocusNode();
+    setState(() {
+      _sessions.add(session);
+      _active = _sessions.length - 1;
+    });
+    // Start after the first layout so the PTY gets the real window size.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      session.start();
+      _focusActive();
+    });
+  }
+
+  void _closeTab(int index) {
+    final session = _sessions[index];
+    session.removeListener(_onSessionChanged);
+    session.dispose();
+    _focusNodes.remove(session.id)?.dispose();
+    setState(() {
+      _sessions.removeAt(index);
+      if (_active >= _sessions.length) _active = _sessions.length - 1;
+      if (_active < 0) _active = 0;
+    });
+    if (_sessions.isEmpty) {
+      _newTab();
+    } else {
+      _focusActive();
+    }
+  }
+
+  void _selectTab(int index) {
+    if (index < 0 || index >= _sessions.length) return;
+    setState(() => _active = index);
+    _focusActive();
+  }
+
+  void _onSessionChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _focusActive() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final session = _current;
+      if (session == null) return;
+      _focusNodes[session.id]?.requestFocus();
+    });
+  }
+
+  void _run(String command) {
+    _closeDrawerIfOpen();
+    _current?.run(command);
+    _focusActive();
+  }
+
+  void _insert(String command) {
+    _closeDrawerIfOpen();
+    _current?.insert(command);
+    _focusActive();
+  }
+
+  void _closeDrawerIfOpen() {
+    if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  void _toggleSidebar(bool narrow) {
+    if (narrow) {
+      _scaffoldKey.currentState?.openDrawer();
+    } else {
+      store.sidebarVisible = !store.sidebarVisible;
+      setState(() {});
+    }
+  }
+
+  void _zoom(double delta) {
+    store.fontSize = store.fontSize + delta;
+    setState(() {});
+  }
+
+  Future<void> _copySelection() async {
+    final text = _current?.selectedText;
+    if (text == null) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    _current?.controller.clearSelection();
+  }
+
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text;
+    if (text == null || text.isEmpty) return;
+    _current?.terminal.paste(text);
+    _focusActive();
+  }
+
+  Future<void> _saveSelectionAsCommand() async {
+    final text = _current?.selectedText?.trim();
+    final result = await showCommandEditor(context, initialCommand: text ?? '');
+    if (result != null) store.addCommand(result);
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final keys = HardwareKeyboard.instance;
+    final ctrl = keys.isControlPressed || keys.isMetaPressed;
+    final shift = keys.isShiftPressed;
+    final key = event.logicalKey;
+
+    if (ctrl && shift) {
+      if (key == LogicalKeyboardKey.keyT) {
+        _newTab();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyW) {
+        _closeTab(_active);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyC) {
+        _copySelection();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyV) {
+        _paste();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyS) {
+        _saveSelectionAsCommand();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyK) {
+        _current?.clearScrollback();
+        return KeyEventResult.handled;
+      }
+    }
+
+    if (ctrl && !shift) {
+      // Ctrl+C copies when something is selected, otherwise it is sent to
+      // the shell as usual (interrupt).
+      if (key == LogicalKeyboardKey.keyC && _current?.selectedText != null) {
+        _copySelection();
+        return KeyEventResult.handled;
+      }
+      // Ctrl+V pastes on Windows, like Windows Terminal does.
+      if (key == LogicalKeyboardKey.keyV && Platform.isWindows) {
+        _paste();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyB) {
+        _toggleSidebar(MediaQuery.sizeOf(context).width < _narrowBreakpoint);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.equal ||
+          key == LogicalKeyboardKey.add ||
+          key == LogicalKeyboardKey.numpadAdd) {
+        _zoom(1);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.minus ||
+          key == LogicalKeyboardKey.numpadSubtract) {
+        _zoom(-1);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.tab) {
+        _selectTab((_active + (shift ? -1 : 1)) % _sessions.length);
+        return KeyEventResult.handled;
+      }
+    }
+
+    if (ctrl && shift && key == LogicalKeyboardKey.tab) {
+      _selectTab((_active - 1 + _sessions.length) % _sessions.length);
+      return KeyEventResult.handled;
+    }
+
+    return KeyEventResult.ignored;
+  }
+
+  Future<void> _showTerminalMenu(Offset position) async {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final hasSelection = _current?.selectedText != null;
+    final action = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        position & const Size(1, 1),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        if (hasSelection)
+          const PopupMenuItem(value: 'copy', child: Text('Copy')),
+        const PopupMenuItem(value: 'paste', child: Text('Paste')),
+        if (hasSelection)
+          const PopupMenuItem(value: 'save', child: Text('Save as command')),
+        const PopupMenuItem(value: 'clear', child: Text('Clear')),
+      ],
+    );
+    switch (action) {
+      case 'copy':
+        _copySelection();
+      case 'paste':
+        _paste();
+      case 'save':
+        _saveSelectionAsCommand();
+      case 'clear':
+        _current?.clearScrollback();
+    }
+    _focusActive();
+  }
+
+  @override
+  void dispose() {
+    for (final session in _sessions) {
+      session.removeListener(_onSessionChanged);
+      session.dispose();
+    }
+    for (final node in _focusNodes.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final narrow = MediaQuery.sizeOf(context).width < _narrowBreakpoint;
+    final showExtraKeys = Platform.isAndroid || Platform.isIOS;
+
+    final sidebar = CommandSidebar(
+      store: store,
+      onRun: _run,
+      onInsert: _insert,
+      onClose: narrow ? () => Navigator.of(context).pop() : null,
+    );
+
+    final terminalArea = Column(
+      children: [
+        _TabStrip(
+          sessions: _sessions,
+          active: _active,
+          shells: _shells,
+          defaultShellId: _shells.isEmpty ? null : _defaultShell.id,
+          sidebarVisible: !narrow && store.sidebarVisible,
+          onToggleSidebar: () => _toggleSidebar(narrow),
+          onSelect: _selectTab,
+          onClose: _closeTab,
+          onNewTab: _newTab,
+          onSetDefaultShell: (shell) {
+            store.defaultShellId = shell.id;
+            setState(() {});
+          },
+        ),
+        Expanded(
+          child: !_ready || _sessions.isEmpty
+              ? const SizedBox.shrink()
+              : IndexedStack(
+                  index: _active.clamp(0, _sessions.length - 1),
+                  children: [
+                    for (final session in _sessions)
+                      TerminalView(
+                        session.terminal,
+                        key: ValueKey(session.id),
+                        controller: session.controller,
+                        focusNode: _focusNodes[session.id],
+                        autofocus: true,
+                        theme: terminalTheme,
+                        textStyle: TerminalStyle(
+                          fontSize: store.fontSize,
+                          fontFamily: 'monospace',
+                          fontFamilyFallback: terminalFontFallback,
+                        ),
+                        padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+                        backgroundOpacity: 1,
+                        onKeyEvent: _onKey,
+                        // Letters and symbols work best with the plain
+                        // text keyboard on phones.
+                        keyboardType: TextInputType.visiblePassword,
+                        onSecondaryTapUp: (details, _) =>
+                            _showTerminalMenu(details.globalPosition),
+                        shortcuts: const {},
+                      ),
+                  ],
+                ),
+        ),
+        if (showExtraKeys && _current != null)
+          SafeArea(top: false, child: ExtraKeysBar(session: _current!)),
+      ],
+    );
+
+    return Scaffold(
+      key: _scaffoldKey,
+      drawer: narrow ? Drawer(width: 300, child: sidebar) : null,
+      body: SafeArea(
+        bottom: false,
+        child: narrow || !store.sidebarVisible
+            ? terminalArea
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(width: _sidebarWidth, child: sidebar),
+                  MouseRegion(
+                    cursor: SystemMouseCursors.resizeColumn,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onHorizontalDragUpdate: (d) => setState(() {
+                        _sidebarWidth = (_sidebarWidth + d.delta.dx)
+                            .clamp(_minSidebar, _maxSidebar);
+                      }),
+                      onHorizontalDragEnd: (_) =>
+                          store.sidebarWidth = _sidebarWidth,
+                      child: Container(width: 5, color: AppColors.border),
+                    ),
+                  ),
+                  Expanded(child: terminalArea),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+class _TabStrip extends StatelessWidget {
+  const _TabStrip({
+    required this.sessions,
+    required this.active,
+    required this.shells,
+    required this.defaultShellId,
+    required this.sidebarVisible,
+    required this.onToggleSidebar,
+    required this.onSelect,
+    required this.onClose,
+    required this.onNewTab,
+    required this.onSetDefaultShell,
+  });
+
+  final List<TerminalSession> sessions;
+  final int active;
+  final List<ShellProfile> shells;
+  final String? defaultShellId;
+  final bool sidebarVisible;
+  final VoidCallback onToggleSidebar;
+  final ValueChanged<int> onSelect;
+  final ValueChanged<int> onClose;
+  final void Function([ShellProfile? shell]) onNewTab;
+  final ValueChanged<ShellProfile> onSetDefaultShell;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 42,
+      decoration: const BoxDecoration(
+        color: AppColors.sidebar,
+        border: Border(bottom: BorderSide(color: AppColors.border)),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Toggle commands panel (Ctrl+B)',
+            onPressed: onToggleSidebar,
+            icon: Icon(
+              sidebarVisible ? Icons.menu_open : Icons.menu,
+              size: 20,
+              color: AppColors.textMuted,
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: sessions.length,
+              itemBuilder: (context, index) => _Tab(
+                session: sessions[index],
+                selected: index == active,
+                canClose: true,
+                onTap: () => onSelect(index),
+                onClose: () => onClose(index),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'New tab (Ctrl+Shift+T)',
+            onPressed: onNewTab,
+            icon: const Icon(Icons.add, size: 20, color: AppColors.textMuted),
+          ),
+          PopupMenuButton<_ShellAction>(
+            tooltip: 'Choose shell',
+            icon: const Icon(
+              Icons.keyboard_arrow_down,
+              size: 20,
+              color: AppColors.textMuted,
+            ),
+            onSelected: (action) {
+              if (action.makeDefault) {
+                onSetDefaultShell(action.shell);
+              } else {
+                onNewTab(action.shell);
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                enabled: false,
+                height: 30,
+                child: Text(
+                  'NEW TAB WITH',
+                  style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                ),
+              ),
+              for (final shell in shells)
+                PopupMenuItem(
+                  value: _ShellAction(shell, makeDefault: false),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.terminal, size: 18),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(shell.name)),
+                      if (shell.id == defaultShellId)
+                        const Text(
+                          'default',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              if (shells.length > 1) ...[
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  enabled: false,
+                  height: 30,
+                  child: Text(
+                    'DEFAULT SHELL',
+                    style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                  ),
+                ),
+                for (final shell in shells)
+                  PopupMenuItem(
+                    value: _ShellAction(shell, makeDefault: true),
+                    child: Row(
+                      children: [
+                        Icon(
+                          shell.id == defaultShellId
+                              ? Icons.radio_button_checked
+                              : Icons.radio_button_unchecked,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 12),
+                        Text(shell.name),
+                      ],
+                    ),
+                  ),
+              ],
+            ],
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShellAction {
+  const _ShellAction(this.shell, {required this.makeDefault});
+
+  final ShellProfile shell;
+  final bool makeDefault;
+}
+
+class _Tab extends StatelessWidget {
+  const _Tab({
+    required this.session,
+    required this.selected,
+    required this.canClose,
+    required this.onTap,
+    required this.onClose,
+  });
+
+  final TerminalSession session;
+  final bool selected;
+  final bool canClose;
+  final VoidCallback onTap;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTertiaryTapUp: (_) => onClose(),
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 120, maxWidth: 220),
+          padding: const EdgeInsets.only(left: 12, right: 4),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.background : Colors.transparent,
+            border: Border(
+              top: BorderSide(
+                color: selected ? AppColors.accent : Colors.transparent,
+                width: 2,
+              ),
+              right: const BorderSide(color: AppColors.border),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                session.exited ? Icons.error_outline : Icons.terminal,
+                size: 15,
+                color: selected ? AppColors.text : AppColors.textMuted,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  session.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: selected ? AppColors.text : AppColors.textMuted,
+                  ),
+                ),
+              ),
+              if (canClose)
+                IconButton(
+                  tooltip: 'Close tab (Ctrl+Shift+W)',
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 14,
+                  onPressed: onClose,
+                  icon: const Icon(Icons.close, color: AppColors.textMuted),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

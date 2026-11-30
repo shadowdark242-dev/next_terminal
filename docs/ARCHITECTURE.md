@@ -1,0 +1,69 @@
+# Architecture
+
+Next Terminal is a single [Flutter](https://flutter.dev) code base for
+Windows, Linux and Android.
+
+```
+lib/
+  main.dart                         App entry point
+  src/
+    models/saved_command.dart       Saved command data class (JSON)
+    services/
+      command_store.dart            Saved commands, history, settings (shared_preferences)
+      shells.dart                   Detects installed shells per platform
+    terminal/
+      terminal_session.dart         One tab: PTY process + terminal emulator
+      command_line_tracker.dart     Detects submitted commands for "Recent"
+    ui/
+      home_page.dart                Window layout, tabs, shortcuts, context menu
+      sidebar.dart                  Saved / recent commands panel
+      command_editor.dart           Add / edit command dialog
+      extra_keys_bar.dart           Esc/Tab/Ctrl/arrows row for phones
+      command_icons.dart            Icon per program name
+      app_theme.dart                Colors, terminal palette, fonts
+packages/
+  xterm/                            Terminal emulator widget (patched, see below)
+  flutter_pty/                      Pseudo terminal FFI plugin (patched, see below)
+```
+
+## How a command runs
+
+1. `TerminalSession.start()` launches the selected shell inside a pseudo
+   terminal with `flutter_pty`: **ConPTY** on Windows, **forkpty** on Linux
+   and Android. The shell runs as a child process of the app; no console
+   window is created.
+2. Bytes from the PTY are decoded as UTF-8 and written into the `xterm`
+   `Terminal`, which parses escape sequences and renders the screen in the
+   `TerminalView` widget.
+3. Keys typed in the view come back through `Terminal.onOutput` and are
+   written to the PTY.
+4. Clicking a sidebar command calls `TerminalSession.run()`, which feeds the
+   text plus Enter through the same input path as the keyboard.
+
+## Recent command detection
+
+Re-implementing every shell's line editor is not practical, so
+`CommandLineTracker` remembers the cursor position when the user starts typing
+a line. Shortly after Enter it reads what the shell actually echoed on screen
+from that position (following wrapped lines). This picks up tab completion,
+history recall and edits made with the arrow keys. Input in the alternate
+screen (full-screen programs) is ignored.
+
+## Vendored packages
+
+Both packages are MIT licensed and kept close to upstream; changes are marked
+with `next_terminal patch` comments.
+
+- **xterm 4.0.0** — text input now uses Flutter's delta model. Upstream
+  diffed whole editing states and reset the platform after each key, which
+  doubled characters when typing fast.
+- **flutter_pty 0.4.2** — on Windows, the command line, environment and
+  working directory are converted from UTF-8 properly (non-ASCII user names
+  and paths work), `argv[0]` is no longer duplicated and arguments are quoted
+  correctly. Dart FFI calls updated.
+
+## Persistence
+
+`CommandStore` keeps everything in `shared_preferences` as JSON (saved
+commands) and a string list (history). It is a `ChangeNotifier`; the sidebar
+listens to it.
