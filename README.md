@@ -26,7 +26,8 @@ use all the time, so they are one click away.
   `htop`, `ssh`, `git` prompts and so on behave like in any good terminal.
 - **Saved commands sidebar.** Click to type a command into the prompt, edit it
   if needed and press Enter, or mark it "run on tap". Give commands
-  friendly names, reorder, edit and delete them.
+  friendly names and icon colors (palettes or any custom color), reorder,
+  edit and delete them (⋮ menu, long-press or swipe left, with *Undo*).
 - **Recent commands.** Every command you submit is picked up automatically
   (including tab completion and history recall) and listed newest first. Save
   any of them with one click.
@@ -36,7 +37,12 @@ use all the time, so they are one click away.
   `/etc/shells`. Choose a default or open a tab with a specific shell.
 - **Tabs**, adjustable font size, resizable/collapsible sidebar.
 - **Linux on Android.** Alpine Linux with a Termux-style `pkg` command,
-  "command not found → install it?" prompts and `~/storage` links.
+  "command not found → install it?" prompts and `~/storage` links. Runs in a
+  real `chroot` on rooted phones (KernelSU, Magisk) and through proot
+  otherwise.
+- **Background sessions on Android.** Like Termux: a notification shows the
+  running sessions with *Exit* and *Acquire wakelock* buttons, and servers
+  keep running when you leave the app.
 - **Phone friendly.** On narrow screens the sidebar becomes a drawer and an
   extra-keys row (Esc, Tab, Ctrl, arrows, `|`, `~`, …) appears above the
   keyboard.
@@ -44,7 +50,9 @@ use all the time, so they are one click away.
 
 ## Download
 
-Prebuilt binaries are produced by GitHub Actions:
+Binaries are built by GitHub Actions
+([`.github/workflows/build.yml`](.github/workflows/build.yml)): run the
+*Build* workflow manually, or push a `v*` tag to publish a release.
 
 | Platform | File |
 | --- | --- |
@@ -52,9 +60,9 @@ Prebuilt binaries are produced by GitHub Actions:
 | Linux (x64, GTK 3) | `next-terminal-linux-x64.tar.gz` — extract and run `bundle/next_terminal` |
 | Android 7.0+ | `next-terminal-android-arm64.apk` (most phones), `-armv7.apk` (older phones) or `-universal.apk` |
 
-Tagged versions (`v*`) are published on the
-[Releases](../../releases) page. Builds of other commits can be downloaded from
-the *Artifacts* section of a run on the [Actions](../../actions) page.
+Tagged versions (`v*`) appear on the [Releases](../../releases) page; other
+builds are in the *Artifacts* section of a run on the [Actions](../../actions)
+page.
 
 ## Keyboard shortcuts
 
@@ -75,9 +83,11 @@ a command in the sidebar for more actions. See [docs/USAGE.md](docs/USAGE.md).
 
 ## Linux on Android (like Termux)
 
-On Android the default tab is a full **Alpine Linux** environment running
-through [proot](https://github.com/termux/proot) — no root needed. The first
-Linux tab downloads Alpine (about 4 MB) and installs `bash`; after that:
+On Android the default tab is a full **Alpine Linux** environment. On a rooted
+phone it runs in a real `chroot` (allow *Next Terminal* in your root manager;
+KernelSU: Superuser list); without root it runs through
+[proot](https://github.com/termux/proot). The first Linux tab downloads Alpine
+(about 4 MB) and installs `bash`; after that:
 
 ```sh
 pkg install python git nodejs openssh   # "python" is mapped to python3, etc.
@@ -89,7 +99,12 @@ pip install requests                    # works like in Termux
 Type a command that is not installed and the terminal tells you which package
 provides it and offers to install it. Phone files are under `~/storage` once
 file access is allowed. The plain Android shell (`/system/bin/sh`) is still
-available from the ▾ menu. Details: [docs/USAGE.md](docs/USAGE.md#linux-environment-android).
+available from the ▾ menu.
+
+Sessions keep running in the background: the notification shows how many are
+open, **Exit** closes them all and **Acquire wakelock** keeps the phone awake
+for servers. *Back* only moves the app to the background. Details:
+[docs/USAGE.md](docs/USAGE.md#linux-environment-android).
 
 ## Building from source
 
