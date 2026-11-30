@@ -19,6 +19,9 @@ Future<SavedCommand?> showCommandEditor(
   );
 }
 
+/// Examples in empty fields must not look like real input.
+const _hintStyle = TextStyle(color: Color(0x668B93A1));
+
 class _CommandEditorDialog extends StatefulWidget {
   const _CommandEditorDialog({this.existing, this.initialCommand = ''});
 
@@ -74,6 +77,8 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
   Widget build(BuildContext context) {
     final isEdit = widget.existing != null;
     return AlertDialog(
+      // Lets the dialog scroll when the on-screen keyboard takes space.
+      scrollable: true,
       title: Text(isEdit ? 'Edit command' : 'Add new command'),
       content: SizedBox(
         width: 460,
@@ -85,11 +90,12 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
               controller: _command,
               autofocus: true,
               minLines: 1,
-              maxLines: 6,
+              maxLines: 5,
               style: const TextStyle(fontFamily: 'monospace'),
               decoration: const InputDecoration(
                 labelText: 'Command',
                 hintText: 'git pull --rebase',
+                hintStyle: _hintStyle,
               ),
               onSubmitted: (_) => _submit(),
             ),
@@ -99,6 +105,7 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
               decoration: const InputDecoration(
                 labelText: 'Name (optional)',
                 hintText: 'Update repository',
+                hintStyle: _hintStyle,
               ),
               onSubmitted: (_) => _submit(),
             ),

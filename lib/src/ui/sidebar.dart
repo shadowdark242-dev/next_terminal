@@ -292,9 +292,10 @@ class _CommandSidebarState extends State<CommandSidebar> {
                                 ? null
                                 : command.command,
                             icon: iconForCommand(command.command),
+                            // Only commands that run on tap get a mark.
                             trailing: command.runImmediately
-                                ? null
-                                : Icons.keyboard_outlined,
+                                ? Icons.play_arrow_rounded
+                                : null,
                             onTap: () => _activateSaved(command),
                             onMenu: (pos) => _showSavedMenu(command, pos),
                           ),
