@@ -99,6 +99,25 @@ class LinuxEnvironment {
     }
   }
 
+  /// Runs the diagnostics without touching any terminal, for the menu.
+  /// [onProgress] receives the plain-text report so far.
+  Future<String> diagnoseReport(void Function(String report) onProgress) async {
+    final report = StringBuffer();
+    void write(String text) {
+      report.write(
+        text.replaceAll(RegExp(r'\x1b\[[0-9;]*m'), '').replaceAll('\r', ''),
+      );
+      onProgress(report.toString());
+    }
+
+    try {
+      await _diagnose(write, (text) => write('$text\r\n'));
+    } catch (e) {
+      write('error: $e\r\n');
+    }
+    return report.toString();
+  }
+
   Future<bool> _diagnose(
     void Function(String) write,
     void Function(String) line,

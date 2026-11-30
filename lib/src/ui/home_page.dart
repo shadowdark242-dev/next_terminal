@@ -425,10 +425,14 @@ class _HomePageState extends State<HomePage> {
       case 'linux-reset':
         await _resetLinux();
       case 'linux-diagnose':
+        // Shown in a dialog: writing into a terminal whose shell is running
+        // would garble both the report and the shell's own output.
         final linux = await LinuxEnvironment.create();
-        final session = _current;
-        if (linux != null && session != null) {
-          await linux.diagnose(session.writeLocal);
+        if (linux != null && mounted) {
+          await showDialog<void>(
+            context: context,
+            builder: (context) => _DiagnosticsDialog(linux: linux),
+          );
         }
     }
     _focusActive();
@@ -768,6 +772,86 @@ class _TabStrip extends StatelessWidget {
           Text(label),
         ],
       ),
+    );
+  }
+}
+
+class _DiagnosticsDialog extends StatefulWidget {
+  const _DiagnosticsDialog({required this.linux});
+
+  final LinuxEnvironment linux;
+
+  @override
+  State<_DiagnosticsDialog> createState() => _DiagnosticsDialogState();
+}
+
+class _DiagnosticsDialogState extends State<_DiagnosticsDialog> {
+  String _report = '';
+  bool _done = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.linux
+        .diagnoseReport((text) {
+          if (mounted) setState(() => _report = text);
+        })
+        .then((text) {
+          if (mounted) {
+            setState(() {
+              _report = text;
+              _done = true;
+            });
+          }
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Row(
+        children: [
+          const Expanded(child: Text('Linux diagnostics')),
+          if (!_done)
+            const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+        ],
+      ),
+      content: SizedBox(
+        width: 640,
+        height: 420,
+        child: SingleChildScrollView(
+          reverse: !_done,
+          child: SelectableText(
+            _report.isEmpty ? 'Running...' : _report,
+            style: const TextStyle(
+              fontFamily: 'monospace',
+              fontFamilyFallback: terminalFontFallback,
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _report.isEmpty
+              ? null
+              : () {
+                  Clipboard.setData(ClipboardData(text: _report));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Report copied')),
+                  );
+                },
+          child: const Text('Copy'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
     );
   }
 }
