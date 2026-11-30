@@ -12,6 +12,8 @@ class ShellProfile {
     this.workingDirectory,
     this.environment = const {},
     this.prepare,
+    this.onStartTimeout,
+    this.startTimeout = const Duration(seconds: 15),
   });
 
   /// Stable identifier used to remember the user's default shell.
@@ -33,6 +35,12 @@ class ShellProfile {
   /// first-time setup of the Linux environment). Progress is written to the
   /// terminal with the given callback.
   final Future<void> Function(void Function(String text) write)? prepare;
+
+  /// Called when the shell has printed nothing [startTimeout] after starting.
+  /// Returns `true` if the shell should be restarted (for example because a
+  /// different configuration was selected).
+  final Future<bool> Function(void Function(String text) write)? onStartTimeout;
+  final Duration startTimeout;
 
   @override
   String toString() => 'ShellProfile($id, $executable ${arguments.join(' ')})';

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -66,6 +67,7 @@ class TerminalSession extends ChangeNotifier {
   }
 
   bool _preparing = false;
+  Timer? _watchdog;
 
   Future<void> start() async {
     _exited = false;
@@ -124,10 +126,23 @@ class TerminalSession extends ChangeNotifier {
     }
 
     final pty = _pty!;
+    _watchdog?.cancel();
+    final onTimeout = shell.onStartTimeout;
+    if (onTimeout != null) {
+      _watchdog = Timer(shell.startTimeout, () async {
+        if (_disposed || !identical(pty, _pty)) return;
+        final restart = await onTimeout(terminal.write);
+        if (restart && !_disposed && identical(pty, _pty)) pty.kill();
+      });
+    }
     pty.output
         .cast<List<int>>()
         .transform(const Utf8Decoder(allowMalformed: true))
-        .listen(terminal.write);
+        .listen((text) {
+          _watchdog?.cancel();
+          _watchdog = null;
+          terminal.write(text);
+        });
 
     pty.exitCode.then((code) {
       if (_disposed || !identical(pty, _pty)) return;
@@ -207,6 +222,7 @@ class TerminalSession extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _watchdog?.cancel();
     _pty?.kill();
     _pty = null;
     controller.dispose();

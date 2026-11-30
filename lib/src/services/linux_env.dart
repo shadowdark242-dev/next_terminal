@@ -55,21 +55,183 @@ class LinuxEnvironment {
       File(_readyMarker).existsSync() &&
       File('$rootfs/etc/alpine-release').existsSync();
 
-  ShellProfile get profile => ShellProfile(
-    id: 'alpine',
-    name: 'Linux (Alpine)',
-    executable: _prootPath,
-    arguments: _prootArguments(),
-    workingDirectory: baseDir,
-    environment: {
-      'PROOT_LOADER': '$nativeLibDir/libproot-loader.so',
-      if (File('$nativeLibDir/libproot-loader32.so').existsSync())
-        'PROOT_LOADER_32': '$nativeLibDir/libproot-loader32.so',
-      'PROOT_TMP_DIR': _tmpDir,
-      'LD_LIBRARY_PATH': nativeLibDir,
-    },
-    prepare: _prepare,
-  );
+  ShellProfile get profile => _LinuxShellProfile(this);
+
+  String get _noSeccompMarker => '$baseDir/.no-seccomp';
+
+  /// Environment of the proot process itself.
+  Map<String, String> prootEnvironment({bool? noSeccomp}) => {
+    'PROOT_LOADER': '$nativeLibDir/libproot-loader.so',
+    if (File('$nativeLibDir/libproot-loader32.so').existsSync())
+      'PROOT_LOADER_32': '$nativeLibDir/libproot-loader32.so',
+    'PROOT_TMP_DIR': _tmpDir,
+    'LD_LIBRARY_PATH': nativeLibDir,
+    if (noSeccomp ?? File(_noSeccompMarker).existsSync())
+      'PROOT_NO_SECCOMP': '1',
+  };
+
+  /// Runs when a Linux tab printed nothing for a while: checks proot in a few
+  /// configurations, prints a report into the terminal and switches to a
+  /// configuration that works. Returns `true` to restart the tab.
+  Future<bool> diagnose(void Function(String) write) async {
+    void line(String text) => write('$text\r\n');
+    line('');
+    line('\x1b[33mLinux is not responding. Running diagnostics...\x1b[0m');
+
+    Future<String> sh(String cmd) async {
+      try {
+        final r = await Process.run('/system/bin/sh', ['-c', cmd]);
+        return '${r.stdout}${r.stderr}'.trim();
+      } catch (e) {
+        return '$e';
+      }
+    }
+
+    line(
+      'device:  ${await sh('getprop ro.product.manufacturer')} '
+      '${await sh('getprop ro.product.model')}, Android '
+      '${await sh('getprop ro.build.version.release')} '
+      '(SDK ${await sh('getprop ro.build.version.sdk')})',
+    );
+    line(
+      'kernel:  ${await sh('uname -rm')}, page size '
+      '${await sh('getconf PAGESIZE 2>/dev/null || echo ?')}',
+    );
+    for (final name in [
+      'libproot.so',
+      'libproot-loader.so',
+      'libtalloc.so',
+      'libandroid-shmem.so',
+    ]) {
+      final f = File('$nativeLibDir/$name');
+      line(
+        'lib:     $name ${f.existsSync() ? '${f.lengthSync()} B' : 'MISSING'}',
+      );
+    }
+    line(
+      'rootfs:  ${isInstalled ? 'installed' : 'not installed'}, setup '
+      '${File('$rootfs/var/lib/next-terminal/setup-done').existsSync() ? 'done' : 'not done'}',
+    );
+
+    Future<(int?, String)> probe(
+      List<String> args, {
+      required bool noSeccomp,
+    }) async {
+      try {
+        final process = await Process.start(
+          _prootPath,
+          args,
+          environment: {
+            ...Platform.environment,
+            ...prootEnvironment(noSeccomp: noSeccomp),
+          },
+          workingDirectory: baseDir,
+        );
+        final out = StringBuffer();
+        final done = Completer<void>();
+        var pending = 2;
+        void finished() {
+          if (--pending == 0 && !done.isCompleted) done.complete();
+        }
+
+        process.stdout
+            .transform(const Utf8Decoder(allowMalformed: true))
+            .listen(out.write, onDone: finished);
+        process.stderr
+            .transform(const Utf8Decoder(allowMalformed: true))
+            .listen(out.write, onDone: finished);
+        final code = await process.exitCode.timeout(
+          const Duration(seconds: 12),
+          onTimeout: () {
+            process.kill(ProcessSignal.sigkill);
+            return -999;
+          },
+        );
+        await done.future.timeout(const Duration(seconds: 2), onTimeout: () {});
+        return (code == -999 ? null : code, out.toString().trim());
+      } catch (e) {
+        return (null, 'failed to start: $e');
+      }
+    }
+
+    String tail(String text) {
+      final lines = text.split('\n');
+      return lines
+          .skip(lines.length > 12 ? lines.length - 12 : 0)
+          .join('\r\n    ');
+    }
+
+    final tests = <(String, List<String>, bool)>[
+      ('proot --version', ['--version'], false),
+      (
+        'busybox in rootfs',
+        ['--rootfs=$rootfs', '-0', '/bin/busybox', 'echo', 'OK'],
+        false,
+      ),
+      (
+        'busybox, no seccomp',
+        ['--rootfs=$rootfs', '-0', '/bin/busybox', 'echo', 'OK'],
+        true,
+      ),
+      (
+        'full options',
+        [
+          ..._prootArguments().takeWhile((a) => a != '/usr/bin/env'),
+          '/bin/busybox',
+          'echo',
+          'OK',
+        ],
+        false,
+      ),
+      (
+        'full options, no seccomp',
+        [
+          ..._prootArguments().takeWhile((a) => a != '/usr/bin/env'),
+          '/bin/busybox',
+          'echo',
+          'OK',
+        ],
+        true,
+      ),
+    ];
+
+    final results = <String, bool>{};
+    for (final (name, args, noSeccomp) in tests) {
+      line('\x1b[1mtest:\x1b[0m    $name ...');
+      final (code, output) = await probe(args, noSeccomp: noSeccomp);
+      final ok =
+          code == 0 && (args.contains('--version') || output.contains('OK'));
+      results[name] = ok;
+      line(
+        '    ${ok ? '\x1b[32mOK\x1b[0m' : '\x1b[31mFAILED\x1b[0m'} '
+        '(exit ${code ?? 'timeout'})',
+      );
+      if (!ok && output.isNotEmpty) line('    ${tail(output)}');
+    }
+
+    final normal = results['full options'] ?? false;
+    final noSeccomp = results['full options, no seccomp'] ?? false;
+    line('');
+    if (!normal && noSeccomp) {
+      await File(_noSeccompMarker).writeAsString('1');
+      line(
+        '\x1b[32mFound a working configuration (PROOT_NO_SECCOMP=1). '
+        'Restarting...\x1b[0m',
+      );
+      return true;
+    }
+    if (normal && File(_noSeccompMarker).existsSync()) {
+      await File(_noSeccompMarker).delete();
+    }
+    line(
+      normal
+          ? 'proot itself works; the shell inside is slow or waiting. Wait a bit '
+                'longer or press Enter.'
+          : '\x1b[31mproot does not work on this device.\x1b[0m Please send a '
+                'screenshot of this report.',
+    );
+    return false;
+  }
 
   List<String> _prootArguments() {
     final binds = <String>[
@@ -309,6 +471,27 @@ class LinuxEnvironment {
 
   static String _formatSize(int bytes) =>
       bytes <= 0 ? '?' : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
+
+class _LinuxShellProfile extends ShellProfile {
+  _LinuxShellProfile(this.linux)
+    : super(
+        id: 'alpine',
+        name: 'Linux (Alpine)',
+        executable: linux._prootPath,
+        workingDirectory: linux.baseDir,
+        prepare: linux._prepare,
+        onStartTimeout: linux.diagnose,
+      );
+
+  final LinuxEnvironment linux;
+
+  // Computed on every start: storage binds and proot options can change.
+  @override
+  List<String> get arguments => linux._prootArguments();
+
+  @override
+  Map<String, String> get environment => linux.prootEnvironment();
 }
 
 class AlpineRelease {
