@@ -43,7 +43,9 @@ class SavedCommand {
 
   factory SavedCommand.fromJson(Map<String, Object?> json) {
     return SavedCommand(
-      id: json['id'] as String? ?? DateTime.now().microsecondsSinceEpoch.toString(),
+      id:
+          json['id'] as String? ??
+          DateTime.now().microsecondsSinceEpoch.toString(),
       command: json['command'] as String? ?? '',
       label: json['label'] as String? ?? '',
       runImmediately: json['runImmediately'] as bool? ?? true,

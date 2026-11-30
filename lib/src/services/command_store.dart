@@ -43,10 +43,12 @@ class CommandStore extends ChangeNotifier {
     } else {
       try {
         final list = jsonDecode(savedJson) as List<dynamic>;
-        _saved.addAll(list
-            .whereType<Map<String, dynamic>>()
-            .map(SavedCommand.fromJson)
-            .where((c) => c.command.isNotEmpty));
+        _saved.addAll(
+          list
+              .whereType<Map<String, dynamic>>()
+              .map(SavedCommand.fromJson)
+              .where((c) => c.command.isNotEmpty),
+        );
       } catch (e) {
         debugPrint('Could not read saved commands: $e');
       }
@@ -56,11 +58,8 @@ class CommandStore extends ChangeNotifier {
 
   List<SavedCommand> _defaultCommands() {
     var i = 0;
-    SavedCommand c(String command, [String label = '']) => SavedCommand(
-          id: 'default-${i++}',
-          command: command,
-          label: label,
-        );
+    SavedCommand c(String command, [String label = '']) =>
+        SavedCommand(id: 'default-${i++}', command: command, label: label);
     if (Platform.isWindows) {
       return [
         c('git status'),
@@ -90,6 +89,13 @@ class CommandStore extends ChangeNotifier {
 
   void addCommand(SavedCommand command) {
     _saved.add(command);
+    _writeSaved();
+    notifyListeners();
+  }
+
+  /// Puts a command back at [index], used to undo a delete.
+  void insertCommand(int index, SavedCommand command) {
+    _saved.insert(index.clamp(0, _saved.length), command);
     _writeSaved();
     notifyListeners();
   }
@@ -146,6 +152,14 @@ class CommandStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Puts a history entry back at [index], used to undo a delete.
+  void insertHistory(int index, String command) {
+    _history.remove(command);
+    _history.insert(index.clamp(0, _history.length), command);
+    _prefs.setStringList(_historyKey, _history);
+    notifyListeners();
+  }
+
   void clearHistory() {
     _history.clear();
     _prefs.setStringList(_historyKey, _history);
@@ -177,6 +191,10 @@ class CommandStore extends ChangeNotifier {
     _prefs.setDouble(_sidebarWidthKey, value);
     notifyListeners();
   }
+
+  /// Whether the user was already asked for storage access on Android.
+  bool get storagePrompted => _prefs.getBool('storage_prompted') ?? false;
+  set storagePrompted(bool value) => _prefs.setBool('storage_prompted', value);
 
   bool get sidebarVisible => _prefs.getBool(_sidebarVisibleKey) ?? true;
   set sidebarVisible(bool value) {

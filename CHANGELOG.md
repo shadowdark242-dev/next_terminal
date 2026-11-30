@@ -11,4 +11,8 @@ First version.
   WSL, any shell from `/etc/shells`, Android `sh`).
 - Phone layout with a commands drawer and an extra-keys row.
 - Keyboard shortcuts for tabs, copy/paste, zoom and the sidebar.
+- Android: storage access with `~/storage` links, internet permission,
+  paste key, ⋮ menu, command menu button and swipe-to-delete with undo.
+- Fixed: long-press on a sidebar command did nothing on touch screens.
+- Fixed: characters were doubled when typing fast.
 - GitHub Actions builds for all three platforms and releases on `v*` tags.

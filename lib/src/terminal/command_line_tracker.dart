@@ -65,9 +65,11 @@ class CommandLineTracker {
     // line object again instead of trusting the absolute index.
     var index = row < lines.length && identical(lines[row], line) ? row : -1;
     if (index == -1) {
-      for (var i = (row < lines.length ? row : lines.length - 1);
-          i >= 0 && i > row - 5000;
-          i--) {
+      for (
+        var i = (row < lines.length ? row : lines.length - 1);
+        i >= 0 && i > row - 5000;
+        i--
+      ) {
         if (identical(lines[i], line)) {
           index = i;
           break;

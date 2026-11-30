@@ -24,7 +24,8 @@
 | Do this | Result |
 | --- | --- |
 | Click a command | Runs it in the current tab |
-| Right-click / long-press | Run, insert without running, copy, edit, move, delete |
+| Right-click / long-press / ⋮ button | Run, insert without running, copy, edit, move, delete |
+| Swipe left (phone) | Delete, with *Undo* |
 | **Add New Command** or `+` | Opens the editor |
 | Select text in the terminal and press `Ctrl+Shift+S` | Saves the selection as a command |
 
@@ -82,6 +83,14 @@ Linux). When a shell exits, press Enter in the tab to restart it.
 - `CTRL` is sticky: tap it, then a letter (for example `CTRL` then `d` sends
   Ctrl+D).
 - Open the commands drawer with ☰ (top left). Running a command closes it.
+  Each command has a ⋮ button (or long-press it) for insert, edit, move and
+  delete; swipe left to delete quickly.
+- Paste with the 📋 key in the extra-keys row or from the ⋮ menu (top right).
+  Long-press text in the terminal to select it, then use ⋮ → *Copy selection*.
+- **File access:** on first launch the app offers to enable "All files
+  access". Once allowed, shared storage is linked into the home folder like
+  in Termux: `~/storage/shared`, `~/storage/downloads`, `~/storage/dcim`, … .
+  You can grant it later from ⋮ → *Allow file access*.
 - The shell is the device's `/system/bin/sh` (toybox). `HOME` is the app's
   private folder, so you can create and edit files there. Access to other
   folders is limited by Android's sandbox.

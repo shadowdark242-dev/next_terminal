@@ -17,10 +17,7 @@ class TerminalSession extends ChangeNotifier {
     required this.onCommand,
     this.workingDirectory,
     this.extraEnvironment = const {},
-  }) : terminal = Terminal(
-          maxLines: 10000,
-          platform: _targetPlatform,
-        ) {
+  }) : terminal = Terminal(maxLines: 10000, platform: _targetPlatform) {
     _tracker = CommandLineTracker(terminal, onCommand: onCommand);
     terminal.onOutput = _onTerminalInput;
     terminal.onResize = (width, height, pixelWidth, pixelHeight) {
@@ -94,7 +91,9 @@ class TerminalSession extends ChangeNotifier {
     } catch (e) {
       _pty = null;
       _exited = true;
-      terminal.write('\x1b[31mFailed to start ${shell.executable}: $e\x1b[0m\r\n');
+      terminal.write(
+        '\x1b[31mFailed to start ${shell.executable}: $e\x1b[0m\r\n',
+      );
       notifyListeners();
       return;
     }

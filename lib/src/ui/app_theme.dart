@@ -15,15 +15,16 @@ abstract final class AppColors {
 }
 
 ThemeData buildAppTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.accent,
-    brightness: Brightness.dark,
-  ).copyWith(
-    primary: AppColors.accent,
-    surface: AppColors.surface,
-    onSurface: AppColors.text,
-    error: AppColors.danger,
-  );
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: AppColors.accent,
+        brightness: Brightness.dark,
+      ).copyWith(
+        primary: AppColors.accent,
+        surface: AppColors.surface,
+        onSurface: AppColors.text,
+        error: AppColors.danger,
+      );
 
   return ThemeData(
     colorScheme: scheme,

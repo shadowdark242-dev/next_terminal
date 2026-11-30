@@ -121,10 +121,7 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        FilledButton(
-          onPressed: _submit,
-          child: Text(isEdit ? 'Save' : 'Add'),
-        ),
+        FilledButton(onPressed: _submit, child: Text(isEdit ? 'Save' : 'Add')),
       ],
     );
   }

@@ -38,31 +38,39 @@ class ShellDetector {
     final programFiles = env['ProgramFiles'] ?? r'C:\Program Files';
     final result = <ShellProfile>[];
 
-    final pwsh = _findOnPath('pwsh.exe') ??
+    final pwsh =
+        _findOnPath('pwsh.exe') ??
         _firstExisting(['$programFiles\\PowerShell\\7\\pwsh.exe']);
     if (pwsh != null) {
-      result.add(ShellProfile(
-        id: 'pwsh',
-        name: 'PowerShell 7',
-        executable: pwsh,
-        arguments: const ['-NoLogo'],
-      ));
+      result.add(
+        ShellProfile(
+          id: 'pwsh',
+          name: 'PowerShell 7',
+          executable: pwsh,
+          arguments: const ['-NoLogo'],
+        ),
+      );
     }
 
     final powershell = _firstExisting([
       '$systemRoot\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
     ]);
     if (powershell != null) {
-      result.add(ShellProfile(
-        id: 'powershell',
-        name: 'Windows PowerShell',
-        executable: powershell,
-        arguments: const ['-NoLogo'],
-      ));
+      result.add(
+        ShellProfile(
+          id: 'powershell',
+          name: 'Windows PowerShell',
+          executable: powershell,
+          arguments: const ['-NoLogo'],
+        ),
+      );
     }
 
-    final cmd = env['ComSpec'] ?? env['COMSPEC'] ?? '$systemRoot\\System32\\cmd.exe';
-    result.add(ShellProfile(id: 'cmd', name: 'Command Prompt', executable: cmd));
+    final cmd =
+        env['ComSpec'] ?? env['COMSPEC'] ?? '$systemRoot\\System32\\cmd.exe';
+    result.add(
+      ShellProfile(id: 'cmd', name: 'Command Prompt', executable: cmd),
+    );
 
     final gitBash = _firstExisting([
       '$programFiles\\Git\\bin\\bash.exe',
@@ -70,12 +78,14 @@ class ShellDetector {
         '${env['LOCALAPPDATA']}\\Programs\\Git\\bin\\bash.exe',
     ]);
     if (gitBash != null) {
-      result.add(ShellProfile(
-        id: 'gitbash',
-        name: 'Git Bash',
-        executable: gitBash,
-        arguments: const ['--login', '-i'],
-      ));
+      result.add(
+        ShellProfile(
+          id: 'gitbash',
+          name: 'Git Bash',
+          executable: gitBash,
+          arguments: const ['--login', '-i'],
+        ),
+      );
     }
 
     final wsl = _firstExisting(['$systemRoot\\System32\\wsl.exe']);
@@ -112,8 +122,14 @@ class ShellDetector {
     for (final path in candidates) {
       final name = path.split('/').last;
       // Skip non-interactive helpers and duplicates such as /usr/bin/bash.
-      if (const {'nologin', 'false', 'git-shell', 'rbash', 'tmux', 'screen'}
-          .contains(name)) {
+      if (const {
+        'nologin',
+        'false',
+        'git-shell',
+        'rbash',
+        'tmux',
+        'screen',
+      }.contains(name)) {
         continue;
       }
       if (!seenNames.add(name)) continue;
@@ -121,11 +137,15 @@ class ShellDetector {
         seenNames.remove(name);
         continue;
       }
-      result.add(ShellProfile(id: name, name: _prettyName(name), executable: path));
+      result.add(
+        ShellProfile(id: name, name: _prettyName(name), executable: path),
+      );
     }
 
     if (result.isEmpty) {
-      result.add(const ShellProfile(id: 'sh', name: 'sh', executable: '/bin/sh'));
+      result.add(
+        const ShellProfile(id: 'sh', name: 'sh', executable: '/bin/sh'),
+      );
     }
     return result;
   }
@@ -148,7 +168,8 @@ class ShellDetector {
   }
 
   String? _findOnPath(String fileName) {
-    final path = Platform.environment['PATH'] ?? Platform.environment['Path'] ?? '';
+    final path =
+        Platform.environment['PATH'] ?? Platform.environment['Path'] ?? '';
     final separator = Platform.isWindows ? ';' : ':';
     for (final dir in path.split(separator)) {
       if (dir.isEmpty) continue;

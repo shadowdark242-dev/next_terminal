@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:xterm/xterm.dart';
 
+import '../services/android_storage.dart';
 import '../services/command_store.dart';
 import '../services/shells.dart';
 import '../terminal/terminal_session.dart';
@@ -38,14 +39,19 @@ class _HomePageState extends State<HomePage> {
   Map<String, String> _extraEnv = const {};
   bool _ready = false;
   late double _sidebarWidth = widget.store.sidebarWidth;
+  late final AppLifecycleListener _lifecycle;
+  bool _storageRequested = false;
+  bool _hasStorage = false;
 
   CommandStore get store => widget.store;
-  TerminalSession? get _current =>
-      _sessions.isEmpty ? null : _sessions[_active.clamp(0, _sessions.length - 1)];
+  TerminalSession? get _current => _sessions.isEmpty
+      ? null
+      : _sessions[_active.clamp(0, _sessions.length - 1)];
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _onResume);
     _init();
   }
 
@@ -67,14 +73,77 @@ class _HomePageState extends State<HomePage> {
     if (!mounted) return;
     setState(() => _ready = true);
     _newTab();
+
+    if (Platform.isAndroid) {
+      _hasStorage = await const AndroidStorage().hasAccess();
+      if (_hasStorage) {
+        await const AndroidStorage().createLinks(_workingDirectory!);
+      } else if (!store.storagePrompted) {
+        store.storagePrompted = true;
+        if (mounted) _askForStorage();
+      }
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _askForStorage() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Allow file access?'),
+        content: const Text(
+          'Next Terminal can work with the files on your phone '
+          '(Downloads, Documents, DCIM, ...). They will be available in '
+          'the terminal under ~/storage.\n\n'
+          'On the next screen enable "Allow access to manage all files". '
+          'You can change this later from the ⋮ menu.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await _requestStorage();
+  }
+
+  Future<void> _requestStorage() async {
+    _storageRequested = true;
+    await const AndroidStorage().requestAccess();
+  }
+
+  Future<void> _onResume() async {
+    if (!Platform.isAndroid) return;
+    final had = _hasStorage;
+    _hasStorage = await const AndroidStorage().hasAccess();
+    if (_hasStorage && _workingDirectory != null) {
+      await const AndroidStorage().createLinks(_workingDirectory!);
+    }
+    if (!mounted) return;
+    setState(() {});
+    if (_storageRequested && _hasStorage && !had) {
+      _storageRequested = false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('File access granted. Your files are in ~/storage'),
+        ),
+      );
+      _current?.terminal.write(
+        '\r\n\x1b[32mStorage linked: ~/storage/shared, ~/storage/downloads, '
+        '~/storage/dcim ...\x1b[0m\r\n',
+      );
+    }
   }
 
   ShellProfile get _defaultShell {
     final id = store.defaultShellId;
-    return _shells.firstWhere(
-      (s) => s.id == id,
-      orElse: () => _shells.first,
-    );
+    return _shells.firstWhere((s) => s.id == id, orElse: () => _shells.first);
   }
 
   void _newTab([ShellProfile? shell]) {
@@ -294,8 +363,31 @@ class _HomePageState extends State<HomePage> {
     _focusActive();
   }
 
+  Future<void> _onOverflow(String action) async {
+    switch (action) {
+      case 'paste':
+        await _paste();
+      case 'copy':
+        await _copySelection();
+      case 'save':
+        await _saveSelectionAsCommand();
+      case 'clear':
+        _current?.clearScrollback();
+      case 'zoom-in':
+        _zoom(1);
+      case 'zoom-out':
+        _zoom(-1);
+      case 'storage':
+        await _requestStorage();
+      case 'app-settings':
+        await const AndroidStorage().openAppSettings();
+    }
+    _focusActive();
+  }
+
   @override
   void dispose() {
+    _lifecycle.dispose();
     for (final session in _sessions) {
       session.removeListener(_onSessionChanged);
       session.dispose();
@@ -334,6 +426,10 @@ class _HomePageState extends State<HomePage> {
             store.defaultShellId = shell.id;
             setState(() {});
           },
+          hasSelection: _current?.selectedText != null,
+          showStorage: Platform.isAndroid,
+          hasStorage: _hasStorage,
+          onOverflow: _onOverflow,
         ),
         Expanded(
           child: !_ready || _sessions.isEmpty
@@ -368,7 +464,10 @@ class _HomePageState extends State<HomePage> {
                 ),
         ),
         if (showExtraKeys && _current != null)
-          SafeArea(top: false, child: ExtraKeysBar(session: _current!)),
+          SafeArea(
+            top: false,
+            child: ExtraKeysBar(session: _current!, onPaste: _paste),
+          ),
       ],
     );
 
@@ -388,8 +487,10 @@ class _HomePageState extends State<HomePage> {
                     child: GestureDetector(
                       behavior: HitTestBehavior.translucent,
                       onHorizontalDragUpdate: (d) => setState(() {
-                        _sidebarWidth = (_sidebarWidth + d.delta.dx)
-                            .clamp(_minSidebar, _maxSidebar);
+                        _sidebarWidth = (_sidebarWidth + d.delta.dx).clamp(
+                          _minSidebar,
+                          _maxSidebar,
+                        );
                       }),
                       onHorizontalDragEnd: (_) =>
                           store.sidebarWidth = _sidebarWidth,
@@ -416,7 +517,16 @@ class _TabStrip extends StatelessWidget {
     required this.onClose,
     required this.onNewTab,
     required this.onSetDefaultShell,
+    required this.hasSelection,
+    required this.showStorage,
+    required this.hasStorage,
+    required this.onOverflow,
   });
+
+  final bool hasSelection;
+  final bool showStorage;
+  final bool hasStorage;
+  final ValueChanged<String> onOverflow;
 
   final List<TerminalSession> sessions;
   final int active;
@@ -537,7 +647,56 @@ class _TabStrip extends StatelessWidget {
               ],
             ],
           ),
+          PopupMenuButton<String>(
+            tooltip: 'More',
+            icon: const Icon(
+              Icons.more_vert,
+              size: 20,
+              color: AppColors.textMuted,
+            ),
+            onSelected: onOverflow,
+            itemBuilder: (context) => [
+              _item('paste', Icons.content_paste, 'Paste'),
+              if (hasSelection) _item('copy', Icons.copy, 'Copy selection'),
+              if (hasSelection)
+                _item(
+                  'save',
+                  Icons.bookmark_add_outlined,
+                  'Save selection as command',
+                ),
+              _item('clear', Icons.cleaning_services_outlined, 'Clear screen'),
+              const PopupMenuDivider(),
+              _item('zoom-in', Icons.text_increase, 'Bigger text'),
+              _item('zoom-out', Icons.text_decrease, 'Smaller text'),
+              if (showStorage) ...[
+                const PopupMenuDivider(),
+                _item(
+                  'storage',
+                  hasStorage ? Icons.folder : Icons.folder_off_outlined,
+                  hasStorage ? 'File access: allowed' : 'Allow file access',
+                ),
+                _item(
+                  'app-settings',
+                  Icons.settings_outlined,
+                  'App permissions',
+                ),
+              ],
+            ],
+          ),
           const SizedBox(width: 4),
+        ],
+      ),
+    );
+  }
+
+  PopupMenuItem<String> _item(String value, IconData icon, String label) {
+    return PopupMenuItem<String>(
+      value: value,
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: AppColors.text),
+          const SizedBox(width: 12),
+          Text(label),
         ],
       ),
     );

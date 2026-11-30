@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -92,7 +93,7 @@ class _CommandSidebarState extends State<CommandSidebar> {
       case 'down':
         store.reorderCommand(index, index + 2);
       case 'delete':
-        store.removeCommand(command.id);
+        _deleteSaved(command);
     }
   }
 
@@ -103,8 +104,12 @@ class _CommandSidebarState extends State<CommandSidebar> {
       _menuItem('copy', Icons.copy_rounded, 'Copy'),
       const PopupMenuDivider(),
       _menuItem('save', Icons.bookmark_add_outlined, 'Save command'),
-      _menuItem('remove', Icons.close_rounded, 'Remove from history',
-          danger: true),
+      _menuItem(
+        'remove',
+        Icons.close_rounded,
+        'Remove from history',
+        danger: true,
+      ),
     ]);
     switch (action) {
       case 'run':
@@ -116,8 +121,58 @@ class _CommandSidebarState extends State<CommandSidebar> {
       case 'save':
         _addCommand(command);
       case 'remove':
-        store.removeFromHistory(command);
+        _deleteHistory(command);
     }
+  }
+
+  void _deleteSaved(SavedCommand command) {
+    final index = store.saved.indexOf(command);
+    store.removeCommand(command.id);
+    _showUndo('Deleted "${command.displayName}"', () {
+      store.insertCommand(index, command);
+    });
+  }
+
+  void _deleteHistory(String command) {
+    final index = store.history.indexOf(command);
+    store.removeFromHistory(command);
+    _showUndo('Removed from history', () {
+      store.insertHistory(index, command);
+    });
+  }
+
+  void _showUndo(String message, VoidCallback undo) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message, maxLines: 1, overflow: TextOverflow.ellipsis),
+          duration: const Duration(seconds: 4),
+          action: SnackBarAction(label: 'UNDO', onPressed: undo),
+        ),
+      );
+  }
+
+  /// Swipe left to delete, like in most mobile apps.
+  Widget _swipeToDelete({
+    required Key key,
+    required VoidCallback onDelete,
+    required Widget child,
+  }) {
+    return Dismissible(
+      key: key,
+      direction: DismissDirection.endToStart,
+      onDismissed: (_) => onDelete(),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        color: AppColors.danger.withValues(alpha: 0.85),
+        child: const Icon(Icons.delete_outline, color: Colors.white),
+      ),
+      child: child,
+    );
   }
 
   Future<T?> _showMenuAt<T>(Offset position, List<PopupMenuEntry<T>> items) {
@@ -227,18 +282,22 @@ class _CommandSidebarState extends State<CommandSidebar> {
                               : 'Nothing matches "$_query".',
                         ),
                       for (final command in saved)
-                        _CommandTile(
-                          key: ValueKey('saved-${command.id}'),
-                          title: command.displayName,
-                          subtitle: command.label.trim().isEmpty
-                              ? null
-                              : command.command,
-                          icon: iconForCommand(command.command),
-                          trailing: command.runImmediately
-                              ? null
-                              : Icons.keyboard_outlined,
-                          onTap: () => _activateSaved(command),
-                          onMenu: (pos) => _showSavedMenu(command, pos),
+                        _swipeToDelete(
+                          key: ValueKey('saved-swipe-${command.id}'),
+                          onDelete: () => _deleteSaved(command),
+                          child: _CommandTile(
+                            key: ValueKey('saved-${command.id}'),
+                            title: command.displayName,
+                            subtitle: command.label.trim().isEmpty
+                                ? null
+                                : command.command,
+                            icon: iconForCommand(command.command),
+                            trailing: command.runImmediately
+                                ? null
+                                : Icons.keyboard_outlined,
+                            onTap: () => _activateSaved(command),
+                            onMenu: (pos) => _showSavedMenu(command, pos),
+                          ),
                         ),
                       const SizedBox(height: 8),
                       _SectionHeader(
@@ -260,13 +319,17 @@ class _CommandSidebarState extends State<CommandSidebar> {
                               : 'Nothing matches "$_query".',
                         ),
                       for (final command in history)
-                        _CommandTile(
-                          key: ValueKey('history-$command'),
-                          title: command,
-                          icon: iconForCommand(command),
-                          muted: true,
-                          onTap: () => widget.onRun(command),
-                          onMenu: (pos) => _showHistoryMenu(command, pos),
+                        _swipeToDelete(
+                          key: ValueKey('history-swipe-$command'),
+                          onDelete: () => _deleteHistory(command),
+                          child: _CommandTile(
+                            key: ValueKey('history-$command'),
+                            title: command,
+                            icon: iconForCommand(command),
+                            muted: true,
+                            onTap: () => widget.onRun(command),
+                            onMenu: (pos) => _showHistoryMenu(command, pos),
+                          ),
                         ),
                     ],
                   ),
@@ -361,6 +424,8 @@ class _CommandTile extends StatefulWidget {
 class _CommandTileState extends State<_CommandTile> {
   bool _hover = false;
 
+  bool get _isTouch => isTouchPlatform;
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -377,12 +442,12 @@ class _CommandTileState extends State<_CommandTile> {
             child: InkWell(
               borderRadius: BorderRadius.circular(8),
               onTap: widget.onTap,
-              child: Tooltip(
-                // Only useful when the text may be cut off.
+              child: _MaybeTooltip(
+                // Only useful when the text may be cut off. Never shown on
+                // touch screens, where tooltips swallow the long press.
                 message: widget.subtitle != null || widget.title.length > 24
                     ? (widget.subtitle ?? widget.title)
                     : '',
-                waitDuration: const Duration(milliseconds: 700),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -434,7 +499,28 @@ class _CommandTileState extends State<_CommandTile> {
                           size: 14,
                           color: AppColors.textMuted,
                         ),
-                      if (_hover)
+                      if (_isTouch)
+                        IconButton(
+                          tooltip: null,
+                          visualDensity: VisualDensity.compact,
+                          iconSize: 20,
+                          onPressed: () {
+                            final box = context.findRenderObject() as RenderBox;
+                            widget.onMenu(
+                              box.localToGlobal(
+                                Offset(
+                                  box.size.width - 24,
+                                  box.size.height / 2,
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(
+                            Icons.more_vert,
+                            color: AppColors.textMuted,
+                          ),
+                        )
+                      else if (_hover)
                         InkResponse(
                           radius: 14,
                           onTapUp: (d) => widget.onMenu(d.globalPosition),
@@ -455,6 +541,28 @@ class _CommandTileState extends State<_CommandTile> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// True on phones and tablets, where there is no mouse hover.
+bool get isTouchPlatform =>
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
+
+class _MaybeTooltip extends StatelessWidget {
+  const _MaybeTooltip({required this.message, required this.child});
+
+  final String message;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (message.isEmpty || isTouchPlatform) return child;
+    return Tooltip(
+      message: message,
+      waitDuration: const Duration(milliseconds: 700),
+      child: child,
     );
   }
 }

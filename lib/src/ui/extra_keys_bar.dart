@@ -7,9 +7,10 @@ import 'app_theme.dart';
 /// A row of keys that soft keyboards on phones do not have
 /// (Esc, Tab, Ctrl, arrows, ...).
 class ExtraKeysBar extends StatelessWidget {
-  const ExtraKeysBar({super.key, required this.session});
+  const ExtraKeysBar({super.key, required this.session, required this.onPaste});
 
   final TerminalSession session;
+  final VoidCallback onPaste;
 
   @override
   Widget build(BuildContext context) {
@@ -23,6 +24,7 @@ class ExtraKeysBar extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
             children: [
+              _icon(Icons.content_paste, onPaste),
               _key('ESC', () => session.sendKey(TerminalKey.escape)),
               _key('TAB', () => session.sendKey(TerminalKey.tab)),
               _key(
@@ -31,10 +33,22 @@ class ExtraKeysBar extends StatelessWidget {
                 active: session.ctrlLatched,
               ),
               _key('^C', () => session.sendRaw('\x03')),
-              _icon(Icons.arrow_back, () => session.sendKey(TerminalKey.arrowLeft)),
-              _icon(Icons.arrow_upward, () => session.sendKey(TerminalKey.arrowUp)),
-              _icon(Icons.arrow_downward, () => session.sendKey(TerminalKey.arrowDown)),
-              _icon(Icons.arrow_forward, () => session.sendKey(TerminalKey.arrowRight)),
+              _icon(
+                Icons.arrow_back,
+                () => session.sendKey(TerminalKey.arrowLeft),
+              ),
+              _icon(
+                Icons.arrow_upward,
+                () => session.sendKey(TerminalKey.arrowUp),
+              ),
+              _icon(
+                Icons.arrow_downward,
+                () => session.sendKey(TerminalKey.arrowDown),
+              ),
+              _icon(
+                Icons.arrow_forward,
+                () => session.sendKey(TerminalKey.arrowRight),
+              ),
               _key('HOME', () => session.sendKey(TerminalKey.home)),
               _key('END', () => session.sendKey(TerminalKey.end)),
               for (final c in const ['-', '/', '|', '~', '\$', '&', '>', '*'])
