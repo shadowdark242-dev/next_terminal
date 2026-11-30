@@ -1,6 +1,10 @@
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/saved_command.dart';
+import '../services/script_launcher.dart';
 import 'app_theme.dart';
 import 'color_picker.dart';
 
@@ -38,6 +42,13 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
   late final TextEditingController _label;
   late bool _runImmediately;
   Color? _color;
+  late bool _isScript;
+  late final TextEditingController _script;
+  late bool _inFolder;
+
+  /// Script files are a desktop feature (Windows, Linux, macOS).
+  static bool get _scriptsSupported =>
+      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
   @override
   void initState() {
@@ -49,12 +60,30 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
     _runImmediately = widget.existing?.runImmediately ?? false;
     final color = widget.existing?.color;
     _color = color == null ? null : Color(color);
+    _isScript = widget.existing?.isScript ?? false;
+    _script = TextEditingController(text: widget.existing?.scriptPath ?? '');
+    _inFolder = widget.existing?.scriptInFolder ?? true;
+  }
+
+  Future<void> _browse() async {
+    final file = await openFile(
+      acceptedTypeGroups: [
+        XTypeGroup(
+          label: 'Scripts',
+          extensions: ScriptLauncher.current.extensions,
+        ),
+        const XTypeGroup(label: 'All files'),
+      ],
+    );
+    if (file == null || !mounted) return;
+    setState(() => _script.text = file.path);
   }
 
   @override
   void dispose() {
     _command.dispose();
     _label.dispose();
+    _script.dispose();
     super.dispose();
   }
 
@@ -90,7 +119,8 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
   }
 
   void _submit() {
-    final command = _command.text.trimRight();
+    final script = _script.text.trim();
+    final command = _isScript ? script : _command.text.trimRight();
     if (command.trim().isEmpty) return;
     final existing = widget.existing;
     final result = existing != null
@@ -99,6 +129,8 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
             label: _label.text.trim(),
             runImmediately: _runImmediately,
             color: () => _color?.toARGB32(),
+            scriptPath: () => _isScript ? script : null,
+            scriptInFolder: _inFolder,
           )
         : SavedCommand(
             id: DateTime.now().microsecondsSinceEpoch.toString(),
@@ -106,6 +138,8 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
             label: _label.text.trim(),
             runImmediately: _runImmediately,
             color: _color?.toARGB32(),
+            scriptPath: _isScript ? script : null,
+            scriptInFolder: _inFolder,
           );
     Navigator.of(context).pop(result);
   }
@@ -149,19 +183,81 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              controller: _command,
-              autofocus: true,
-              minLines: 1,
-              maxLines: 5,
-              style: const TextStyle(fontFamily: 'monospace'),
-              decoration: const InputDecoration(
-                labelText: 'Command',
-                hintText: 'git pull --rebase',
-                hintStyle: _hintStyle,
+            if (_scriptsSupported) ...[
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.terminal, size: 18),
+                    label: Text('Command'),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.description_outlined, size: 18),
+                    label: Text('Script file'),
+                  ),
+                ],
+                selected: {_isScript},
+                onSelectionChanged: (value) => setState(() {
+                  _isScript = value.first;
+                  // Scripts are usually meant to run right away.
+                  if (_isScript && widget.existing == null) {
+                    _runImmediately = true;
+                  }
+                }),
               ),
-              onSubmitted: (_) => _submit(),
-            ),
+              const SizedBox(height: 14),
+            ],
+            if (_isScript) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _script,
+                      style: const TextStyle(fontFamily: 'monospace'),
+                      decoration: InputDecoration(
+                        labelText: 'Script file',
+                        hintText: Platform.isWindows
+                            ? r'C:\Tools\build.bat'
+                            : '~/scripts/deploy.sh',
+                        hintStyle: _hintStyle,
+                      ),
+                      onSubmitted: (_) => _submit(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    tooltip: 'Browse',
+                    onPressed: _browse,
+                    icon: const Icon(Icons.folder_open),
+                  ),
+                ],
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _inFolder,
+                onChanged: (value) => setState(() => _inFolder = value),
+                title: const Text("Run in the script's folder"),
+                subtitle: const Text(
+                  'Runs in the current tab; the tab returns to its folder '
+                  'afterwards.',
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                ),
+              ),
+            ] else
+              TextField(
+                controller: _command,
+                autofocus: true,
+                minLines: 1,
+                maxLines: 5,
+                style: const TextStyle(fontFamily: 'monospace'),
+                decoration: const InputDecoration(
+                  labelText: 'Command',
+                  hintText: 'git pull --rebase',
+                  hintStyle: _hintStyle,
+                ),
+                onSubmitted: (_) => _submit(),
+              ),
             const SizedBox(height: 12),
             TextField(
               controller: _label,
@@ -178,8 +274,11 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
               value: _runImmediately,
               onChanged: (value) => setState(() => _runImmediately = value),
               title: const Text('Run on tap'),
-              subtitle: const Text(
-                'Off: tapping only types the command, you press Enter.',
+              subtitle: Text(
+                _isScript
+                    ? 'Off: tapping only types the command that runs the '
+                          'script, you press Enter.'
+                    : 'Off: tapping only types the command, you press Enter.',
                 style: TextStyle(color: AppColors.textMuted, fontSize: 12),
               ),
             ),

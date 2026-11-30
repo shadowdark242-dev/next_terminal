@@ -38,4 +38,18 @@ void main() {
     expect(c.copyWith(color: () => null).color, isNull);
     expect(c.copyWith(label: 'x').color, 0xFF39FF14);
   });
+
+  test('script items round-trip and show the file name', () {
+    final c = SavedCommand(
+      id: '1',
+      command: '/opt/x/deploy.sh',
+      scriptPath: '/opt/x/deploy.sh',
+      scriptInFolder: false,
+    );
+    final copy = SavedCommand.fromJson(c.toJson());
+    expect(copy.isScript, isTrue);
+    expect(copy.scriptInFolder, isFalse);
+    expect(copy.displayName, 'deploy.sh');
+    expect(c.copyWith(scriptPath: () => null).isScript, isFalse);
+  });
 }

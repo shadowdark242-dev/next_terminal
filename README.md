@@ -14,10 +14,15 @@
 ## Why
 
 Classic `cmd.exe` and phone terminals feel stuck in the past. Next Terminal is a
-native app that **hosts the real shell inside its own window**: commands run
-right there, in the tab you are looking at, and no extra console windows are
-opened. Next to the terminal there is a panel with the commands you
-use all the time, so they are one click away.
+native app that **hosts the real shell inside its own window**: the commands
+and scripts you run work right there, in the tab you are looking at. Next to
+the terminal there is a panel with the commands and scripts you use all the
+time, so they are one click away.
+
+A separate window only appears when a program explicitly asks for one, for
+example `start` inside a `.bat` file or a script that launches
+`gnome-terminal`; those open the system's own terminal window, as they would
+from any other terminal.
 
 ## Features
 
@@ -28,6 +33,10 @@ use all the time, so they are one click away.
   if needed and press Enter, or mark it "run on tap". Give commands
   friendly names and icon colors (palettes or any custom color), reorder,
   edit and delete them (⋮ menu, long-press or swipe left, with *Undo*).
+- **Script files in the sidebar** (Windows, Linux). Add `.bat`, `.cmd`,
+  `.ps1` or `.sh` files with a file picker; clicking one runs it in the
+  current tab, with the right syntax for that tab's shell (cmd, PowerShell,
+  Git Bash, WSL, bash, …), optionally from the script's own folder.
 - **Recent commands.** Every command you submit is picked up automatically
   (including tab completion and history recall) and listed newest first. Save
   any of them with one click.

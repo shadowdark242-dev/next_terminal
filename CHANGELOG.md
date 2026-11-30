@@ -24,6 +24,8 @@ First version.
 - Android: sessions keep running in the background with a Termux-style
   notification (Exit, Acquire/Release wakelock); Back moves the app to the
   background instead of closing sessions.
+- Script files (.bat, .cmd, .ps1, .sh) in the sidebar on Windows and Linux,
+  run in the current tab with the right syntax for its shell.
 - Icon colors for saved commands: palettes plus a custom color picker.
 - About dialog with the build number; the app explains when the background
   notification cannot be shown.

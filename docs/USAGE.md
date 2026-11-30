@@ -42,6 +42,30 @@ In the editor:
   can edit it before pressing Enter. When on, the command runs right away and
   shows a ▶ mark. *Run* is always available in the command's menu.
 
+## Script files (Windows, Linux)
+
+In the editor choose **Script file** instead of **Command**, then pick a file
+with the folder button (or type its path; `~` is allowed). Supported:
+`.bat`, `.cmd`, `.ps1` and `.sh` on Windows, `.sh`, `.bash`, `.zsh` (or any
+script with a `#!` line) on Linux.
+
+Clicking the item runs the script **in the current tab**. The command typed
+for you depends on the tab's shell:
+
+| Tab shell | `.bat` / `.cmd` | `.ps1` | `.sh` |
+| --- | --- | --- | --- |
+| Command Prompt | `call "file"` | `powershell -ExecutionPolicy Bypass -File "file"` | `bash "file"` |
+| PowerShell | `& 'file'` | `& 'file'` (execution policy relaxed for this session) | `bash 'file'` |
+| Git Bash / WSL | — | — | the `#!` interpreter, or `sh`, with `/c/…` or `/mnt/c/…` paths |
+| Linux shells | — | — | the `#!` interpreter, or `sh` |
+
+With **Run in the script's folder** (on by default) the script starts in
+its own folder and the tab returns to where it was afterwards (`pushd`/`popd`,
+`Push-Location`/`Pop-Location`, or a subshell).
+
+Only a script that explicitly opens a new window (for example `start` in a
+`.bat` file) creates one; everything else stays in the tab.
+
 ## Recent commands
 
 Whatever you submit in a terminal (by typing, with tab completion, with the

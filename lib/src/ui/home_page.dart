@@ -8,6 +8,8 @@ import 'package:xterm/xterm.dart';
 import '../services/android_storage.dart';
 import '../services/command_store.dart';
 import '../services/linux_env.dart';
+import '../services/script_launcher.dart';
+import '../models/saved_command.dart';
 import '../services/shells.dart';
 import '../terminal/terminal_session.dart';
 import '../version.dart';
@@ -293,6 +295,25 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  /// Text typed into the current tab for a saved item. Script files become
+  /// a command for the tab's shell, so they run in this tab.
+  String _commandFor(SavedCommand command) {
+    var path = command.scriptPath;
+    if (!command.isScript || path == null) return command.command;
+    if (path.startsWith('~/') || path.startsWith(r'~\')) {
+      final env = Platform.environment;
+      final home = env['HOME'] ?? env['USERPROFILE'] ?? '';
+      path = '$home${path.substring(1)}';
+    }
+    return ScriptLauncher.current.command(
+      path: path,
+      shellId:
+          _current?.shell.id ?? (_shells.isEmpty ? 'sh' : _defaultShell.id),
+      inFolder: command.scriptInFolder,
+      shebang: readShebang(path),
+    );
+  }
+
   void _run(String command) {
     _closeDrawerIfOpen();
     _current?.run(command);
@@ -558,6 +579,7 @@ class _HomePageState extends State<HomePage> {
       store: store,
       onRun: _run,
       onInsert: _insert,
+      resolve: _commandFor,
       onClose: narrow ? () => Navigator.of(context).pop() : null,
     );
 

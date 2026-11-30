@@ -6,6 +6,8 @@ class SavedCommand {
     this.label = '',
     this.runImmediately = false,
     this.color,
+    this.scriptPath,
+    this.scriptInFolder = true,
   });
 
   final String id;
@@ -24,13 +26,29 @@ class SavedCommand {
   /// Icon color as ARGB, or `null` for the theme's accent color.
   final int? color;
 
-  String get displayName => label.trim().isEmpty ? command : label;
+  /// When set, this item runs a script file (.bat, .cmd, .ps1, .sh) in the
+  /// current tab instead of a typed command. The command line is built for
+  /// the tab's shell at run time (see ScriptLauncher).
+  final String? scriptPath;
+
+  /// Run the script from its own folder (the tab's folder is restored).
+  final bool scriptInFolder;
+
+  bool get isScript => scriptPath != null && scriptPath!.isNotEmpty;
+
+  String get displayName {
+    if (label.trim().isNotEmpty) return label;
+    if (isScript) return scriptPath!.split(RegExp(r'[\\/]')).last;
+    return command;
+  }
 
   SavedCommand copyWith({
     String? command,
     String? label,
     bool? runImmediately,
     int? Function()? color,
+    String? Function()? scriptPath,
+    bool? scriptInFolder,
   }) {
     return SavedCommand(
       id: id,
@@ -38,6 +56,8 @@ class SavedCommand {
       label: label ?? this.label,
       runImmediately: runImmediately ?? this.runImmediately,
       color: color != null ? color() : this.color,
+      scriptPath: scriptPath != null ? scriptPath() : this.scriptPath,
+      scriptInFolder: scriptInFolder ?? this.scriptInFolder,
     );
   }
 
@@ -47,6 +67,8 @@ class SavedCommand {
     'label': label,
     'autoRun': runImmediately,
     if (color != null) 'color': color,
+    if (isScript) 'script': scriptPath,
+    if (isScript) 'scriptInFolder': scriptInFolder,
   };
 
   factory SavedCommand.fromJson(Map<String, Object?> json) {
@@ -58,6 +80,8 @@ class SavedCommand {
       label: json['label'] as String? ?? '',
       runImmediately: json['autoRun'] as bool? ?? false,
       color: json['color'] as int?,
+      scriptPath: json['script'] as String?,
+      scriptInFolder: json['scriptInFolder'] as bool? ?? true,
     );
   }
 }

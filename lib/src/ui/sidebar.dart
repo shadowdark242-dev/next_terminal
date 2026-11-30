@@ -15,6 +15,7 @@ class CommandSidebar extends StatefulWidget {
     required this.store,
     required this.onRun,
     required this.onInsert,
+    required this.resolve,
     this.onClose,
   });
 
@@ -25,6 +26,10 @@ class CommandSidebar extends StatefulWidget {
 
   /// Types the command without pressing Enter.
   final ValueChanged<String> onInsert;
+
+  /// Turns a saved item into the text typed into the current tab; scripts
+  /// become a command for the tab's shell.
+  final String Function(SavedCommand command) resolve;
 
   /// Shown as a close button when the sidebar lives in a drawer.
   final VoidCallback? onClose;
@@ -60,9 +65,9 @@ class _CommandSidebarState extends State<CommandSidebar> {
 
   void _activateSaved(SavedCommand command) {
     if (command.runImmediately) {
-      widget.onRun(command.command);
+      widget.onRun(widget.resolve(command));
     } else {
-      widget.onInsert(command.command);
+      widget.onInsert(widget.resolve(command));
     }
   }
 
@@ -81,9 +86,9 @@ class _CommandSidebarState extends State<CommandSidebar> {
     ]);
     switch (action) {
       case 'run':
-        widget.onRun(command.command);
+        widget.onRun(widget.resolve(command));
       case 'insert':
-        widget.onInsert(command.command);
+        widget.onInsert(widget.resolve(command));
       case 'copy':
         Clipboard.setData(ClipboardData(text: command.command));
       case 'edit':
@@ -288,10 +293,14 @@ class _CommandSidebarState extends State<CommandSidebar> {
                           child: _CommandTile(
                             key: ValueKey('saved-${command.id}'),
                             title: command.displayName,
-                            subtitle: command.label.trim().isEmpty
+                            subtitle: command.isScript
+                                ? command.scriptPath
+                                : command.label.trim().isEmpty
                                 ? null
                                 : command.command,
-                            icon: iconForCommand(command.command),
+                            icon: command.isScript
+                                ? Icons.description_outlined
+                                : iconForCommand(command.command),
                             iconColor: command.color == null
                                 ? null
                                 : Color(command.color!),
