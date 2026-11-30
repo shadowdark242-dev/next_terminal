@@ -67,7 +67,18 @@ packages/
    `PROOT_L2S_DIR`). If a Linux tab does not reach its shell within 15 s,
    `LinuxEnvironment.diagnose` probes proot and prints a report (also
    available from ⋮ → *Linux diagnostics*).
-5. The tab runs `libproot.so --link2symlink --root-id --rootfs=… --bind=…
+5. **Root mode.** Before each start `checkRoot()` runs `su -c id -u`. With
+   root, the tab runs `su -c chroot.sh <rootfs> <base>` instead of proot:
+   the script re-executes itself in a private mount namespace
+   (`busybox unshare -m`, Alpine's busybox started through its musl loader),
+   bind-mounts `/dev`, `/dev/pts`, `/proc`, `/sys`, `/dev/shm`, the support
+   folder at `/.nt` and shared storage at `/sdcard`, then `chroot`s into
+   Alpine. *Reset* unmounts anything left below the root file system and
+   deletes it as root.
+6. Helper files are staged in `<base>/support` and installed by `launch.sh`
+   from `/.nt` inside Linux, so they can be updated even when root owns the
+   root file system.
+7. The tab runs `libproot.so --link2symlink --root-id --rootfs=… --bind=…
    /bin/sh launch.sh` with `PROOT_LOADER` pointing at the loader in the native
    library folder, so every program inside is loaded by proot's loader rather
    than executed directly from app storage. On the first start `launch.sh`

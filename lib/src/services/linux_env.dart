@@ -143,6 +143,7 @@ class LinuxEnvironment {
     line(
       'files:   ${indent(await sh('ls -lad "$rootfs/bin/busybox" "$rootfs/usr/bin/env" "$rootfs/root" "$rootfs/lib"/* 2>&1 | head -20'))}',
     );
+    line('mode:    ${useRoot ? 'root (chroot)' : 'proot'}');
     line(
       'rootfs:  ${isInstalled ? 'installed' : 'not installed'}, setup '
       '${File('$rootfs/var/lib/next-terminal/setup-done').existsSync() ? 'done' : 'not done'}',
@@ -308,6 +309,7 @@ class LinuxEnvironment {
       if (!_exists('/dev/stdout')) '/proc/self/fd/1:/dev/stdout',
       if (!_exists('/dev/stderr')) '/proc/self/fd/2:/dev/stderr',
       '$baseDir/shm:/dev/shm',
+      '$baseDir/support:/.nt',
       if (Directory('/storage').existsSync()) '/storage',
       if (Directory('/storage/emulated/0').existsSync())
         '/storage/emulated/0:/sdcard',
@@ -340,8 +342,9 @@ class LinuxEnvironment {
       'COLORTERM=truecolor',
       'TMPDIR=/tmp',
       'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+      'NT_MODE=proot',
       '/bin/sh',
-      '/usr/local/lib/next-terminal/launch.sh',
+      '/.nt/launch.sh',
     ];
   }
 
@@ -377,18 +380,94 @@ class LinuxEnvironment {
     await _writeSupportFiles();
     await Directory(_tmpDir).create(recursive: true);
     await Directory('$baseDir/shm').create(recursive: true);
-    await Directory('$rootfs/.l2s').create(recursive: true);
-    await Directory('$rootfs/tmp').create(recursive: true);
-    if (!Directory('$rootfs/root').existsSync()) {
-      await Directory('$rootfs/root').create(recursive: true);
-      chmod('$rootfs/root', 0x1c0); // 0700
+    try {
+      await Directory('$rootfs/.l2s').create(recursive: true);
+      await Directory('$rootfs/tmp').create(recursive: true);
+      if (!Directory('$rootfs/root').existsSync()) {
+        await Directory('$rootfs/root').create(recursive: true);
+        chmod('$rootfs/root', 0x1c0); // 0700
+      }
+      chmod('$rootfs/tmp', 0x3ff); // 1777
+    } on FileSystemException {
+      // Owned by root after chroot sessions; launch.sh creates what is missing.
     }
-    chmod('$rootfs/tmp', 0x3ff); // 1777
+
+    final root = await checkRoot();
+    useRoot = root == RootStatus.granted;
+    switch (root) {
+      case RootStatus.granted:
+        write('\x1b[90m[Linux: root mode (chroot)]\x1b[0m\r\n');
+      case RootStatus.denied:
+        write(
+          '\x1b[90m[Linux: proot mode. Root was found but not granted; allow '
+          'Next Terminal in your root manager (KernelSU: Superuser list) to '
+          'use the faster chroot mode.]\x1b[0m\r\n',
+        );
+      case RootStatus.none:
+        break;
+    }
   }
+
+  /// Whether the current/next Linux tab runs with root (chroot) instead of
+  /// proot. Decided in [_prepare] on every start.
+  bool useRoot = false;
+
+  /// Checks for working root (`su`). Root managers may show a prompt, so this
+  /// waits a while for an answer.
+  static Future<RootStatus> checkRoot() async {
+    Process process;
+    try {
+      process = await Process.start('su', ['-c', 'id -u']);
+    } on ProcessException {
+      return RootStatus.none;
+    }
+    final out = StringBuffer();
+    final sub = process.stdout.transform(utf8.decoder).listen(out.write);
+    process.stderr.drain<void>();
+    final code = await process.exitCode.timeout(
+      const Duration(seconds: 20),
+      onTimeout: () {
+        process.kill(ProcessSignal.sigkill);
+        return -1;
+      },
+    );
+    await sub.cancel();
+    if (code == 0 && out.toString().trim() == '0') return RootStatus.granted;
+    return RootStatus.denied;
+  }
+
+  /// Arguments for `su` in root mode.
+  List<String> get _chrootArguments => [
+    '-c',
+    '/system/bin/sh $baseDir/support/chroot.sh $rootfs $baseDir',
+  ];
 
   /// Removes the Linux environment (all installed packages and files in it).
   Future<void> uninstall() async {
     final dir = Directory(baseDir);
+    if (await checkRoot() == RootStatus.granted) {
+      // Files created in chroot mode belong to root. Unmount anything still
+      // mounted below the root file system first, so that deleting it can
+      // never reach into shared storage, then delete as root.
+      final script =
+          '''
+for m in \$(cut -d' ' -f2 /proc/mounts | grep "^$rootfs/" | sort -r); do
+  umount -l "\$m"
+done
+if cut -d' ' -f2 /proc/mounts | grep -q "^$rootfs/"; then
+  echo "still mounted" >&2
+  exit 1
+fi
+rm -rf "$baseDir"
+''';
+      final result = await Process.run('su', ['-c', script]);
+      if (result.exitCode != 0) {
+        throw StateError(
+          'Could not remove the Linux environment: ${result.stderr}',
+        );
+      }
+      return;
+    }
     if (await dir.exists()) {
       // proot's link2symlink may leave read-only folders behind.
       await Process.run('/system/bin/chmod', ['-R', 'u+rwx', baseDir]);
@@ -442,32 +521,33 @@ class LinuxEnvironment {
     line('');
   }
 
+  /// Writes the helper files into `<base>/support`, which is mounted at
+  /// `/.nt` inside Linux; launch.sh installs them from there. Writing them
+  /// into the root file system directly fails once root (chroot mode) owns
+  /// those folders.
   Future<void> _writeSupportFiles() async {
+    final dir = Directory('$baseDir/support');
+    await dir.create(recursive: true);
     final files = <String, String>{
-      'etc/resolv.conf': 'nameserver 8.8.8.8\nnameserver 1.1.1.1\n',
-      'etc/hosts': '127.0.0.1 localhost\n::1 localhost ip6-localhost\n',
-      'etc/profile.d/00-next-terminal.sh': await rootBundle.loadString(
-        'assets/linux/profile.sh',
-      ),
-      'usr/local/bin/pkg': await rootBundle.loadString('assets/linux/pkg'),
-      'usr/local/lib/next-terminal/setup.sh': await rootBundle.loadString(
-        'assets/linux/setup.sh',
-      ),
-      'usr/local/lib/next-terminal/launch.sh': await rootBundle.loadString(
-        'assets/linux/launch.sh',
-      ),
+      'resolv.conf': 'nameserver 8.8.8.8\nnameserver 1.1.1.1\n',
+      'hosts': '127.0.0.1 localhost\n::1 localhost ip6-localhost\n',
+      for (final name in [
+        'profile.sh',
+        'pkg',
+        'setup.sh',
+        'launch.sh',
+        'chroot.sh',
+      ])
+        name: await rootBundle.loadString('assets/linux/$name'),
     };
     for (final entry in files.entries) {
-      final file = File('$rootfs/${entry.key}');
-      await file.parent.create(recursive: true);
-      if (await file.exists() || await Link(file.path).exists()) {
-        await file.delete();
-      }
-      await file.writeAsString(entry.value);
+      final path = '${dir.path}/${entry.key}';
+      await File(path).writeAsString(entry.value);
+      chmod(
+        path,
+        entry.key.endsWith('.conf') || entry.key == 'hosts' ? 0x1a4 : 0x1ed,
+      );
     }
-    chmod('$rootfs/usr/local/bin/pkg', 0x1ed); // 0755
-    chmod('$rootfs/usr/local/lib/next-terminal/setup.sh', 0x1ed);
-    chmod('$rootfs/usr/local/lib/next-terminal/launch.sh', 0x1ed);
 
     for (final entry in _fakeProcFiles.entries) {
       final file = File('$baseDir/fake-proc/${entry.key}');
@@ -638,13 +718,25 @@ class _LinuxShellProfile extends ShellProfile {
 
   final LinuxEnvironment linux;
 
-  // Computed on every start: storage binds and proot options can change.
+  // Computed on every start: root mode, storage binds and proot options can
+  // change between starts.
   @override
-  List<String> get arguments => linux._prootArguments();
+  String get executable => linux.useRoot ? 'su' : linux._prootPath;
 
   @override
-  Map<String, String> get environment => linux.prootEnvironment();
+  List<String> get arguments =>
+      linux.useRoot ? linux._chrootArguments : linux._prootArguments();
+
+  @override
+  Map<String, String> get environment =>
+      linux.useRoot ? const {} : linux.prootEnvironment();
+
+  @override
+  Future<bool> Function(void Function(String text) write)? get onStartTimeout =>
+      linux.useRoot ? null : linux.diagnose;
 }
+
+enum RootStatus { granted, denied, none }
 
 class AlpineRelease {
   const AlpineRelease({

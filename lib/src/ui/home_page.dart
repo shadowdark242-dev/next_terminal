@@ -393,11 +393,15 @@ class _HomePageState extends State<HomePage> {
       if (_sessions[i].shell.id == 'alpine') _closeTab(i);
     }
     final linux = await LinuxEnvironment.create();
-    await linux?.uninstall();
+    var message = 'Linux environment removed';
+    try {
+      await linux?.uninstall();
+    } catch (e) {
+      message = '$e';
+    }
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Linux environment removed')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _onOverflow(String action) async {

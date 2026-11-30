@@ -18,5 +18,8 @@ First version.
 - Fixed: Backspace on Android soft keyboards.
 - Android: Termux-like Linux environment (Alpine Linux via proot) with
   `pkg install`, "install missing command?" prompts and `~/storage` links.
+- Android: root mode — with root (KernelSU/Magisk) Linux runs in a real
+  chroot in a private mount namespace instead of proot.
+- Fixed: PTY children inherited the app's blocked signals and descriptors.
 - Tapping a command now types it into the prompt instead of running it.
 - GitHub Actions builds for all three platforms and releases on `v*` tags.

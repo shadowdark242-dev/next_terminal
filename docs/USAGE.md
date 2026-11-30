@@ -99,6 +99,13 @@ The default tab on Android is **Linux (Alpine)**, a real Linux user space that
 runs on top of Android with [proot](https://github.com/termux/proot), the
 same tool Termux's `proot-distro` uses. No root is needed.
 
+**Root or proot.** If the phone is rooted (KernelSU, Magisk, …) and Next
+Terminal is allowed to use root, Linux runs in a real `chroot`: full speed,
+no ptrace, works on kernels where proot is broken. Mounts live in a private
+mount namespace and disappear when the tab closes. KernelSU does not show a
+prompt: allow *Next Terminal* in KernelSU Manager → Superuser, then open a
+new Linux tab. Without root, proot is used. The tab prints which mode it uses.
+
 **First start.** The first Linux tab downloads Alpine Linux's mini root file
 system (about 4 MB, checked with SHA-256), unpacks it, then installs `bash`,
 completion and a few basics (about 10 MB more). This happens once; an internet
