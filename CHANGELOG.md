@@ -1,0 +1,33 @@
+# Changelog
+
+## 1.0.0 — unreleased
+
+First version.
+
+- Native terminal for Windows, Linux and Android built with Flutter.
+- Saved commands sidebar: run, insert, edit, reorder, delete, search.
+- Recent commands detected automatically from what you run.
+- Tabs and switchable shells (PowerShell 7, Windows PowerShell, cmd, Git Bash,
+  WSL, any shell from `/etc/shells`, Android `sh`).
+- Phone layout with a commands drawer and an extra-keys row.
+- Keyboard shortcuts for tabs, copy/paste, zoom and the sidebar.
+- Android: storage access with `~/storage` links, internet permission,
+  paste key, ⋮ menu, command menu button and swipe-to-delete with undo.
+- Fixed: long-press on a sidebar command did nothing on touch screens.
+- Fixed: characters were doubled when typing fast.
+- Fixed: Backspace on Android soft keyboards.
+- Android: Termux-like Linux environment (Alpine Linux via proot) with
+  `pkg install`, "install missing command?" prompts and `~/storage` links.
+- Android: root mode — with root (KernelSU/Magisk) Linux runs in a real
+  chroot in a private mount namespace instead of proot.
+- Fixed: PTY children inherited the app's blocked signals and descriptors.
+- Android: sessions keep running in the background with a Termux-style
+  notification (Exit, Acquire/Release wakelock); Back moves the app to the
+  background instead of closing sessions.
+- Script files (.bat, .cmd, .ps1, .sh) in the sidebar on Windows and Linux,
+  run in the current tab with the right syntax for its shell.
+- Icon colors for saved commands: palettes plus a custom color picker.
+- About dialog with the build number; the app explains when the background
+  notification cannot be shown.
+- Tapping a command now types it into the prompt instead of running it.
+- GitHub Actions builds for all three platforms and releases on `v*` tags.
