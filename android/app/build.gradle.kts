@@ -43,6 +43,18 @@ android {
         versionName = flutter.versionName
     }
 
+    // proot (see scripts/fetch_proot.sh) is shipped as lib*.so files and must
+    // be extracted to the native library folder, the only place Android lets
+    // apps execute files from.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libproot*.so"
+            keepDebugSymbols += "**/libtalloc.so"
+            keepDebugSymbols += "**/libandroid-shmem.so"
+        }
+    }
+
     signingConfigs {
         if (releaseStoreFile != null) {
             create("release") {

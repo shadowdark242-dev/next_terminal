@@ -11,6 +11,8 @@ lib/
     services/
       command_store.dart            Saved commands, history, settings (shared_preferences)
       shells.dart                   Detects installed shells per platform
+      linux_env.dart                Alpine + proot environment on Android
+      android_storage.dart          Storage permission and ~/storage links
     terminal/
       terminal_session.dart         One tab: PTY process + terminal emulator
       command_line_tracker.dart     Detects submitted commands for "Recent"
@@ -39,6 +41,29 @@ packages/
    written to the PTY.
 4. Clicking a sidebar command calls `TerminalSession.run()`, which feeds the
    text plus Enter through the same input path as the keyboard.
+
+## Linux environment on Android
+
+`LinuxEnvironment` turns Android into a Termux-like Linux:
+
+1. **proot** binaries from Termux live in `android/app/src/main/jniLibs/<abi>/`
+   as `libproot.so`, `libproot-loader.so`, `libtalloc.so`, … Android only
+   allows apps to execute files from their native library folder, and only
+   `lib*.so` files are installed there (`useLegacyPackaging = true` makes
+   Android extract them). `scripts/fetch_proot.sh` downloads and prepares them.
+2. On the first Linux tab, `ShellProfile.prepare` downloads Alpine's
+   `latest-releases.yaml`, picks the mini root file system for the CPU,
+   verifies its SHA-256 and unpacks it with `package:archive` into
+   `files/linux/alpine` (symlinks preserved, permissions set via libc `chmod`
+   through FFI, hard links copied).
+3. Helper files from `assets/linux/` are written into the root file system on
+   every start: `pkg` (Termux-style front end for `apk`), a profile script
+   with the prompt and `command_not_found_handle`, and `setup.sh`/`launch.sh`.
+4. The tab runs `libproot.so --link2symlink --root-id --rootfs=… --bind=…
+   /bin/sh launch.sh` with `PROOT_LOADER` pointing at the loader in the native
+   library folder, so every program inside is loaded by proot's loader rather
+   than executed directly from app storage. On the first start `launch.sh`
+   runs `setup.sh` (`apk update`, install `bash`), then `exec bash -l`.
 
 ## Recent command detection
 

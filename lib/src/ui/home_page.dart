@@ -7,6 +7,7 @@ import 'package:xterm/xterm.dart';
 
 import '../services/android_storage.dart';
 import '../services/command_store.dart';
+import '../services/linux_env.dart';
 import '../services/shells.dart';
 import '../terminal/terminal_session.dart';
 import 'app_theme.dart';
@@ -363,6 +364,42 @@ class _HomePageState extends State<HomePage> {
     _focusActive();
   }
 
+  Future<void> _resetLinux() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reset Linux environment?'),
+        content: const Text(
+          'All packages and files inside the Linux environment (including '
+          '/root) will be deleted. It is downloaded again the next time you '
+          'open a Linux tab. Files in shared storage are not touched.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    // Close Linux tabs first so proot does not keep files open.
+    for (var i = _sessions.length - 1; i >= 0; i--) {
+      if (_sessions[i].shell.id == 'alpine') _closeTab(i);
+    }
+    final linux = await LinuxEnvironment.create();
+    await linux?.uninstall();
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Linux environment removed')));
+  }
+
   Future<void> _onOverflow(String action) async {
     switch (action) {
       case 'paste':
@@ -381,6 +418,8 @@ class _HomePageState extends State<HomePage> {
         await _requestStorage();
       case 'app-settings':
         await const AndroidStorage().openAppSettings();
+      case 'linux-reset':
+        await _resetLinux();
     }
     _focusActive();
   }
@@ -428,6 +467,7 @@ class _HomePageState extends State<HomePage> {
           },
           hasSelection: _current?.selectedText != null,
           showStorage: Platform.isAndroid,
+          hasLinux: _shells.any((s) => s.id == 'alpine'),
           hasStorage: _hasStorage,
           onOverflow: _onOverflow,
         ),
@@ -523,12 +563,14 @@ class _TabStrip extends StatelessWidget {
     required this.onSetDefaultShell,
     required this.hasSelection,
     required this.showStorage,
+    required this.hasLinux,
     required this.hasStorage,
     required this.onOverflow,
   });
 
   final bool hasSelection;
   final bool showStorage;
+  final bool hasLinux;
   final bool hasStorage;
   final ValueChanged<String> onOverflow;
 
@@ -683,6 +725,14 @@ class _TabStrip extends StatelessWidget {
                   'app-settings',
                   Icons.settings_outlined,
                   'App permissions',
+                ),
+              ],
+              if (hasLinux) ...[
+                const PopupMenuDivider(),
+                _item(
+                  'linux-reset',
+                  Icons.restart_alt,
+                  'Reset Linux environment',
                 ),
               ],
             ],

@@ -65,9 +65,33 @@ class TerminalSession extends ChangeNotifier {
     return TerminalTargetPlatform.linux;
   }
 
-  void start() {
+  bool _preparing = false;
+
+  Future<void> start() async {
     _exited = false;
     _tracker.reset();
+
+    final prepare = shell.prepare;
+    if (prepare != null) {
+      _preparing = true;
+      notifyListeners();
+      try {
+        await prepare(terminal.write);
+      } catch (e) {
+        if (_disposed) return;
+        _preparing = false;
+        _exited = true;
+        terminal.write(
+          '\r\n\x1b[31mSetup failed: $e\x1b[0m\r\n'
+          '\x1b[90mCheck your internet connection and press Enter to try again.'
+          '\x1b[0m\r\n',
+        );
+        notifyListeners();
+        return;
+      }
+      _preparing = false;
+      if (_disposed) return;
+    }
 
     final environment = <String, String>{
       // Pass the full environment through. Windows in particular needs
@@ -77,13 +101,14 @@ class TerminalSession extends ChangeNotifier {
       'COLORTERM': 'truecolor',
       'TERM_PROGRAM': 'NextTerminal',
       ...extraEnvironment,
+      ...shell.environment,
     };
 
     try {
       _pty = Pty.start(
         shell.executable,
         arguments: shell.arguments,
-        workingDirectory: workingDirectory,
+        workingDirectory: shell.workingDirectory ?? workingDirectory,
         environment: environment,
         columns: terminal.viewWidth,
         rows: terminal.viewHeight,
@@ -118,6 +143,7 @@ class TerminalSession extends ChangeNotifier {
   }
 
   void _onTerminalInput(String data) {
+    if (_preparing) return;
     if (_exited) {
       if (data.contains('\r')) {
         terminal.write('\r\n');

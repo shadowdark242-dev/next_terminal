@@ -16,5 +16,7 @@ First version.
 - Fixed: long-press on a sidebar command did nothing on touch screens.
 - Fixed: characters were doubled when typing fast.
 - Fixed: Backspace on Android soft keyboards.
+- Android: Termux-like Linux environment (Alpine Linux via proot) with
+  `pkg install`, "install missing command?" prompts and `~/storage` links.
 - Tapping a command now types it into the prompt instead of running it.
 - GitHub Actions builds for all three platforms and releases on `v*` tags.

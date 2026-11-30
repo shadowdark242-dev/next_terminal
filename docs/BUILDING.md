@@ -37,6 +37,16 @@ flutter build apk --release --split-per-abi  # smaller APK per CPU type
 The Windows and Linux outputs are folders: copy the whole folder, not only the
 executable.
 
+## proot binaries (Android)
+
+The Linux environment needs Android builds of proot. They are committed in
+`android/app/src/main/jniLibs/`, so nothing has to be done for a normal build.
+To update them (Linux or WSL, needs `curl ar tar xz sha256sum patchelf`):
+
+```bash
+./scripts/fetch_proot.sh
+```
+
 ## Signing Android builds
 
 Without a signing key, release APKs are signed with the Android debug key. They

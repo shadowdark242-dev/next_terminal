@@ -1,0 +1,434 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
+import 'package:ffi/ffi.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'shells.dart';
+
+/// A Termux-like Linux environment for Android: an Alpine Linux root file
+/// system started with proot, so packages can be installed with `pkg`/`apk`
+/// without root.
+///
+/// proot comes from the Termux project and ships inside the APK as native
+/// libraries (see `scripts/fetch_proot.sh`): Android only allows apps to
+/// execute files from their native library folder.
+class LinuxEnvironment {
+  LinuxEnvironment._(this.baseDir, this.nativeLibDir);
+
+  static const _channel = MethodChannel('next_terminal/android');
+  static const _mirror = 'https://dl-cdn.alpinelinux.org/alpine/latest-stable';
+
+  /// `<app files>/linux`
+  final String baseDir;
+
+  /// Folder with libproot.so & co.
+  final String nativeLibDir;
+
+  String get rootfs => '$baseDir/alpine';
+  String get _readyMarker => '$baseDir/.rootfs-ready';
+  String get _tmpDir => '$baseDir/tmp';
+  String get _prootPath => '$nativeLibDir/libproot.so';
+
+  static Future<LinuxEnvironment?> create() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      final libDir = await _channel.invokeMethod<String>('nativeLibraryDir');
+      if (libDir == null) return null;
+      final support = await getApplicationSupportDirectory();
+      final env = LinuxEnvironment._('${support.path}/linux', libDir);
+      return File(env._prootPath).existsSync() ? env : null;
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  bool get isInstalled =>
+      File(_readyMarker).existsSync() &&
+      File('$rootfs/etc/alpine-release').existsSync();
+
+  ShellProfile get profile => ShellProfile(
+    id: 'alpine',
+    name: 'Linux (Alpine)',
+    executable: _prootPath,
+    arguments: _prootArguments(),
+    workingDirectory: baseDir,
+    environment: {
+      'PROOT_LOADER': '$nativeLibDir/libproot-loader.so',
+      if (File('$nativeLibDir/libproot-loader32.so').existsSync())
+        'PROOT_LOADER_32': '$nativeLibDir/libproot-loader32.so',
+      'PROOT_TMP_DIR': _tmpDir,
+      'LD_LIBRARY_PATH': nativeLibDir,
+    },
+    prepare: _prepare,
+  );
+
+  List<String> _prootArguments() {
+    final binds = <String>[
+      '/dev',
+      '/dev/urandom:/dev/random',
+      '/proc',
+      '/sys',
+      '$rootfs/tmp:/dev/shm',
+      if (Directory('/storage').existsSync()) '/storage',
+      if (Directory('/storage/emulated/0').existsSync())
+        '/storage/emulated/0:/sdcard',
+      // Android hides some /proc files from apps; programs such as top, ps
+      // or Python's os module expect them, so provide stand-ins.
+      for (final name in _fakeProcFiles.keys)
+        if (!_readable('/proc/$name')) '$baseDir/fake-proc/$name:/proc/$name',
+    ];
+
+    return [
+      '--kill-on-exit',
+      '--link2symlink',
+      '-L',
+      '--sysvipc',
+      '--root-id',
+      '--rootfs=$rootfs',
+      '--cwd=/root',
+      for (final bind in binds) '--bind=$bind',
+      '/usr/bin/env',
+      '-i',
+      'HOME=/root',
+      'USER=root',
+      'LOGNAME=root',
+      'SHELL=/bin/bash',
+      'LANG=C.UTF-8',
+      'TERM=xterm-256color',
+      'COLORTERM=truecolor',
+      'TMPDIR=/tmp',
+      'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+      '/bin/sh',
+      '/usr/local/lib/next-terminal/launch.sh',
+    ];
+  }
+
+  static bool _readable(String path) {
+    try {
+      File(path).openSync().closeSync();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Runs before proot starts: installs the root file system on first use
+  /// and refreshes the helper scripts.
+  Future<void> _prepare(void Function(String) write) async {
+    if (!isInstalled) {
+      await install(write);
+    }
+    await _writeSupportFiles();
+    await Directory(_tmpDir).create(recursive: true);
+  }
+
+  /// Removes the Linux environment (all installed packages and files in it).
+  Future<void> uninstall() async {
+    final dir = Directory(baseDir);
+    if (await dir.exists()) {
+      // proot's link2symlink may leave read-only folders behind.
+      await Process.run('/system/bin/chmod', ['-R', 'u+rwx', baseDir]);
+      await dir.delete(recursive: true);
+    }
+  }
+
+  Future<void> install(void Function(String) write) async {
+    void line(String text) => write('$text\r\n');
+    void step(String text) => line('\x1b[1;34m==>\x1b[0m $text');
+
+    line('');
+    line('\x1b[1mSetting up the Linux environment (Alpine Linux)\x1b[0m');
+    line('This happens only once and needs an internet connection.');
+    line('');
+
+    final arch = await _alpineArch();
+    step('Looking up the latest Alpine Linux for $arch...');
+    final release = await _latestRootfs(arch);
+    line('    ${release.file} (${_formatSize(release.size)})');
+
+    step('Downloading...');
+    final bytes = await _download(
+      '$_mirror/releases/$arch/${release.file}',
+      release.size,
+      (percent) => write('\r    $percent%  '),
+    );
+    line('');
+
+    final digest = sha256.convert(bytes).toString();
+    if (release.sha256.isNotEmpty && digest != release.sha256) {
+      throw StateError('Checksum mismatch for ${release.file}');
+    }
+
+    step('Unpacking...');
+    final rootDir = Directory(rootfs);
+    if (await rootDir.exists()) {
+      await Process.run('/system/bin/chmod', ['-R', 'u+rwx', rootfs]);
+      await rootDir.delete(recursive: true);
+    }
+    await rootDir.create(recursive: true);
+    await extractTarGz(bytes, rootfs);
+
+    await _writeSupportFiles();
+    await File(_readyMarker).writeAsString(release.file);
+    step('Done. Starting Linux...');
+    line('');
+  }
+
+  Future<void> _writeSupportFiles() async {
+    final files = <String, String>{
+      'etc/resolv.conf': 'nameserver 8.8.8.8\nnameserver 1.1.1.1\n',
+      'etc/hosts': '127.0.0.1 localhost\n::1 localhost ip6-localhost\n',
+      'etc/profile.d/00-next-terminal.sh': await rootBundle.loadString(
+        'assets/linux/profile.sh',
+      ),
+      'usr/local/bin/pkg': await rootBundle.loadString('assets/linux/pkg'),
+      'usr/local/lib/next-terminal/setup.sh': await rootBundle.loadString(
+        'assets/linux/setup.sh',
+      ),
+      'usr/local/lib/next-terminal/launch.sh': await rootBundle.loadString(
+        'assets/linux/launch.sh',
+      ),
+    };
+    for (final entry in files.entries) {
+      final file = File('$rootfs/${entry.key}');
+      await file.parent.create(recursive: true);
+      if (await file.exists() || await Link(file.path).exists()) {
+        await file.delete();
+      }
+      await file.writeAsString(entry.value);
+    }
+    chmod('$rootfs/usr/local/bin/pkg', 0x1ed); // 0755
+    chmod('$rootfs/usr/local/lib/next-terminal/setup.sh', 0x1ed);
+    chmod('$rootfs/usr/local/lib/next-terminal/launch.sh', 0x1ed);
+
+    for (final entry in _fakeProcFiles.entries) {
+      final file = File('$baseDir/fake-proc/${entry.key}');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(entry.value);
+    }
+  }
+
+  static Future<String> _alpineArch() async {
+    final result = await Process.run('/system/bin/uname', ['-m']);
+    final machine = (result.stdout as String).trim();
+    switch (machine) {
+      case 'aarch64':
+      case 'arm64':
+        return 'aarch64';
+      case 'armv7l':
+      case 'armv8l':
+      case 'arm':
+        return 'armv7';
+      case 'x86_64':
+        return 'x86_64';
+      case 'i686':
+      case 'i386':
+        return 'x86';
+    }
+    throw UnsupportedError('Unsupported CPU architecture: $machine');
+  }
+
+  static Future<AlpineRelease> _latestRootfs(String arch) async {
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(
+        Uri.parse('$_mirror/releases/$arch/latest-releases.yaml'),
+      );
+      final response = await request.close();
+      if (response.statusCode != 200) {
+        throw HttpException('HTTP ${response.statusCode}');
+      }
+      final yaml = await response.transform(utf8.decoder).join();
+      return parseLatestReleases(yaml);
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Finds the minirootfs entry in Alpine's `latest-releases.yaml`.
+  static AlpineRelease parseLatestReleases(String yaml) {
+    final entries = yaml.split(RegExp(r'^-', multiLine: true));
+    for (final entry in entries) {
+      if (!entry.contains('flavor: alpine-minirootfs')) continue;
+      String? field(String name) => RegExp(
+        '^\\s*$name:\\s*(\\S+)\\s*\$',
+        multiLine: true,
+      ).firstMatch(entry)?.group(1);
+      final file = field('file');
+      if (file == null) continue;
+      return AlpineRelease(
+        file: file,
+        sha256: field('sha256') ?? '',
+        size: int.tryParse(field('size') ?? '') ?? 0,
+      );
+    }
+    throw const FormatException('No minirootfs in latest-releases.yaml');
+  }
+
+  static Future<Uint8List> _download(
+    String url,
+    int expectedSize,
+    void Function(int percent) onProgress,
+  ) async {
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(Uri.parse(url));
+      final response = await request.close();
+      if (response.statusCode != 200) {
+        throw HttpException('HTTP ${response.statusCode} for $url');
+      }
+      final total = response.contentLength > 0
+          ? response.contentLength
+          : expectedSize;
+      final builder = BytesBuilder(copy: false);
+      var lastPercent = -1;
+      await for (final chunk in response) {
+        builder.add(chunk);
+        if (total > 0) {
+          final percent = (builder.length * 100 ~/ total).clamp(0, 100);
+          if (percent != lastPercent) {
+            lastPercent = percent;
+            onProgress(percent);
+          }
+        }
+      }
+      return builder.takeBytes();
+    } finally {
+      client.close();
+    }
+  }
+
+  static String _formatSize(int bytes) =>
+      bytes <= 0 ? '?' : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
+
+class AlpineRelease {
+  const AlpineRelease({
+    required this.file,
+    required this.sha256,
+    required this.size,
+  });
+
+  final String file;
+  final String sha256;
+  final int size;
+}
+
+/// Extracts a .tar.gz into [destination], keeping symlinks, hard links and
+/// file permissions (Dart's File API cannot set permissions, so libc chmod is
+/// used through FFI).
+Future<void> extractTarGz(List<int> bytes, String destination) async {
+  final archive = TarDecoder().decodeBytes(
+    const GZipDecoder().decodeBytes(bytes),
+  );
+  final hardLinks = <ArchiveFile>[];
+  final root = Directory(destination).absolute.path;
+
+  String target(String name) {
+    final normalized = name.startsWith('./') ? name.substring(2) : name;
+    final path = '$root/$normalized';
+    // Refuse entries that would escape the destination.
+    if (normalized.split('/').contains('..')) {
+      throw FormatException('Unsafe path in archive: $name');
+    }
+    return path.endsWith('/') ? path.substring(0, path.length - 1) : path;
+  }
+
+  for (final entry in archive) {
+    final path = target(entry.name);
+    if (path == root) continue;
+    if (entry.isHardLink) {
+      hardLinks.add(entry);
+    } else if (entry.isSymbolicLink) {
+      await Directory(File(path).parent.path).create(recursive: true);
+      final link = Link(path);
+      if (await link.exists()) await link.delete();
+      await link.create(entry.symbolicLink!);
+    } else if (entry.isDirectory) {
+      await Directory(path).create(recursive: true);
+      chmod(path, entry.mode & 0xfff);
+    } else {
+      final file = File(path);
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(entry.readBytes() ?? const []);
+      chmod(path, entry.mode & 0xfff);
+    }
+  }
+
+  for (final entry in hardLinks) {
+    final path = target(entry.name);
+    final linkTarget = entry.symbolicLink!;
+    final source = linkTarget.startsWith('/')
+        ? target(linkTarget.substring(1))
+        : '${File(path).parent.path}/$linkTarget';
+    // Android does not allow hard links in app storage; copy instead.
+    final copy = File(source).existsSync()
+        ? File(source)
+        : File(target(linkTarget));
+    if (copy.existsSync()) {
+      await copy.copy(path);
+      chmod(path, entry.mode & 0xfff);
+    }
+  }
+}
+
+typedef _ChmodNative = Int32 Function(Pointer<Utf8>, Uint32);
+typedef _ChmodDart = int Function(Pointer<Utf8>, int);
+
+final _ChmodDart? _chmod = () {
+  try {
+    return DynamicLibrary.process().lookupFunction<_ChmodNative, _ChmodDart>(
+      'chmod',
+    );
+  } catch (_) {
+    return null;
+  }
+}();
+
+/// Sets Unix permissions; ignores failures.
+void chmod(String path, int mode) {
+  final fn = _chmod;
+  if (fn == null) return;
+  final native = path.toNativeUtf8();
+  try {
+    fn(native, mode);
+  } finally {
+    malloc.free(native);
+  }
+}
+
+/// Stand-ins for /proc files Android hides from apps (same idea as
+/// Termux's proot-distro).
+const _fakeProcFiles = <String, String>{
+  'loadavg': '0.12 0.07 0.02 2/165 765\n',
+  'stat':
+      'cpu  1957 0 2877 93280 262 342 254 87 0 0\n'
+      'cpu0 31 0 226 12027 82 10 4 9 0 0\n'
+      'intr 63361 0 9 0 0 0 0 3 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n'
+      'ctxt 38014093\n'
+      'btime 1694292441\n'
+      'processes 26442\n'
+      'procs_running 1\n'
+      'procs_blocked 0\n'
+      'softirq 75663 0 5903 6 25375 10774 0 243 11685 0 21677\n',
+  'uptime': '124.08 932.80\n',
+  'version': 'Linux version 6.1.0-next-terminal (proot) #1 SMP PREEMPT\n',
+  'vmstat':
+      'nr_free_pages 1743136\n'
+      'nr_zone_inactive_anon 179281\n'
+      'nr_zone_active_anon 7183\n'
+      'nr_zone_inactive_file 22858\n'
+      'nr_zone_active_file 51328\n'
+      'nr_mlock 0\n'
+      'pgpgin 198\n'
+      'pgpgout 0\n',
+};

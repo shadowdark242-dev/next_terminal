@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'linux_env.dart';
+
 /// Describes a shell that can be started inside a terminal tab.
 class ShellProfile {
   const ShellProfile({
@@ -7,6 +9,9 @@ class ShellProfile {
     required this.name,
     required this.executable,
     this.arguments = const [],
+    this.workingDirectory,
+    this.environment = const {},
+    this.prepare,
   });
 
   /// Stable identifier used to remember the user's default shell.
@@ -17,6 +22,17 @@ class ShellProfile {
 
   final String executable;
   final List<String> arguments;
+
+  /// Overrides the tab's default start folder.
+  final String? workingDirectory;
+
+  /// Extra environment variables for this shell.
+  final Map<String, String> environment;
+
+  /// Optional async step that runs before the shell starts (for example the
+  /// first-time setup of the Linux environment). Progress is written to the
+  /// terminal with the given callback.
+  final Future<void> Function(void Function(String text) write)? prepare;
 
   @override
   String toString() => 'ShellProfile($id, $executable ${arguments.join(' ')})';
@@ -96,9 +112,13 @@ class ShellDetector {
     return result;
   }
 
-  List<ShellProfile> _android() {
+  Future<List<ShellProfile>> _android() async {
     final sh = _firstExisting(['/system/bin/sh']) ?? 'sh';
-    return [ShellProfile(id: 'sh', name: 'Android shell', executable: sh)];
+    final linux = await LinuxEnvironment.create();
+    return [
+      if (linux != null) linux.profile,
+      ShellProfile(id: 'sh', name: 'Android shell', executable: sh),
+    ];
   }
 
   List<ShellProfile> _unix() {

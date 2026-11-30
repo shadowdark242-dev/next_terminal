@@ -35,6 +35,8 @@ use all the time, so they are one click away.
   Prompt, Git Bash and WSL (whatever is installed). Linux: every shell from
   `/etc/shells`. Choose a default or open a tab with a specific shell.
 - **Tabs**, adjustable font size, resizable/collapsible sidebar.
+- **Linux on Android.** Alpine Linux with a Termux-style `pkg` command,
+  "command not found → install it?" prompts and `~/storage` links.
 - **Phone friendly.** On narrow screens the sidebar becomes a drawer and an
   extra-keys row (Esc, Tab, Ctrl, arrows, `|`, `~`, …) appears above the
   keyboard.
@@ -71,13 +73,23 @@ the *Artifacts* section of a run on the [Actions](../../actions) page.
 Right-click the terminal for Copy / Paste / Clear. Right-click (or long-press)
 a command in the sidebar for more actions. See [docs/USAGE.md](docs/USAGE.md).
 
-## Android notes
+## Linux on Android (like Termux)
 
-Android apps cannot use system-wide package managers, so the app runs the
-device's built-in `/system/bin/sh` with the app's private folder as `HOME`.
-Built-in tools such as `ls`, `cat`, `ping`, `getprop`, `df`, `top` work; tools
-like `git` or `python` are not part of Android. See
-[docs/USAGE.md](docs/USAGE.md#android).
+On Android the default tab is a full **Alpine Linux** environment running
+through [proot](https://github.com/termux/proot) — no root needed. The first
+Linux tab downloads Alpine (about 4 MB) and installs `bash`; after that:
+
+```sh
+pkg install python git nodejs openssh   # "python" is mapped to python3, etc.
+pkg search <text>
+pkg upgrade
+pip install requests                    # works like in Termux
+```
+
+Type a command that is not installed and the terminal tells you which package
+provides it and offers to install it. Phone files are under `~/storage` once
+file access is allowed. The plain Android shell (`/system/bin/sh`) is still
+available from the ▾ menu. Details: [docs/USAGE.md](docs/USAGE.md#linux-environment-android).
 
 ## Building from source
 
@@ -94,7 +106,10 @@ are in [docs/BUILDING.md](docs/BUILDING.md). The code structure is described in
 
 ## License
 
-[MIT](LICENSE). Includes patched copies of
+[MIT](LICENSE). The Android app bundles prebuilt proot (GPL-2.0), talloc
+(LGPL-3.0) and libandroid-shmem (BSD) from Termux; see
+[android/app/src/main/jniLibs/README.md](android/app/src/main/jniLibs/README.md).
+Includes patched copies of
 [xterm.dart](https://github.com/TerminalStudio/xterm.dart) and
 [flutter_pty](https://github.com/TerminalStudio/flutter_pty) (both MIT) in
 [`packages/`](packages).

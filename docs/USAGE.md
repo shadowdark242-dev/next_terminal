@@ -53,7 +53,7 @@ Input typed inside full-screen programs (vim, htop, less, …) is not recorded.
 | --- | --- |
 | Windows | PowerShell 7 (`pwsh`), Windows PowerShell, Command Prompt, Git Bash, WSL |
 | Linux | `$SHELL` and every interactive shell listed in `/etc/shells` |
-| Android | `/system/bin/sh` |
+| Android | Linux (Alpine, default) and the Android shell `/system/bin/sh` |
 
 Only shells that are actually installed are shown. The default shell is
 remembered.
@@ -92,12 +92,49 @@ Linux). When a shell exits, press Enter in the tab to restart it.
   access". Once allowed, shared storage is linked into the home folder like
   in Termux: `~/storage/shared`, `~/storage/downloads`, `~/storage/dcim`, … .
   You can grant it later from ⋮ → *Allow file access*.
-- The shell is the device's `/system/bin/sh` (toybox). `HOME` is the app's
-  private folder, so you can create and edit files there. Access to other
-  folders is limited by Android's sandbox.
-- Programs that are not part of Android (git, python, node, apt, …) are not
-  available. Commands like `ls`, `cd`, `cat`, `ping`, `ip`, `getprop`, `df`,
-  `top`, `ps`, `logcat` (own app only) work.
+
+## Linux environment (Android)
+
+The default tab on Android is **Linux (Alpine)**, a real Linux user space that
+runs on top of Android with [proot](https://github.com/termux/proot), the
+same tool Termux's `proot-distro` uses. No root is needed.
+
+**First start.** The first Linux tab downloads Alpine Linux's mini root file
+system (about 4 MB, checked with SHA-256), unpacks it, then installs `bash`,
+completion and a few basics (about 10 MB more). This happens once; an internet
+connection is needed. If it fails, press Enter in the tab to try again.
+
+**Installing software** works like Termux:
+
+| Command | Does |
+| --- | --- |
+| `pkg install python` | Install packages. Command names work too (`python` → `python3`, `pip` → `py3-pip`, `ssh` → `openssh-client-default`) |
+| `pkg uninstall <name>` | Remove packages |
+| `pkg search <text>` | Search packages |
+| `pkg update` / `pkg upgrade` | Refresh the index / upgrade everything |
+| `pkg list-installed` | Installed packages |
+| `apk ...` | Alpine's own package manager, always available |
+
+Run a command that is not installed (for example `htop`) and the terminal
+prints the package that provides it and asks *Install it now? [Y/n]*.
+
+`pip install` is allowed (`PIP_BREAK_SYSTEM_PACKAGES=1`), as in Termux.
+
+**Files.** Your Linux home folder is `/root`. After allowing file access
+(⋮ → *Allow file access*) the phone's storage is at `/sdcard` and linked as
+`~/storage/shared`, `~/storage/downloads`, `~/storage/dcim`, ….
+
+**Limits.** proot is not a virtual machine: you are "root" only inside the
+environment, there is no systemd, and programs that need real kernel features
+(mounting, raw sockets for `ping` on some phones, kernel modules, Docker)
+do not work. Everything else in Alpine's ~28 000 packages generally does.
+
+**Reset.** ⋮ → *Reset Linux environment* deletes the environment and all
+installed packages; it is downloaded again on the next Linux tab.
+
+**Android shell.** The ▾ button next to `+` opens a tab with the plain
+Android shell (`/system/bin/sh`, toybox): `ls`, `cat`, `getprop`, `logcat`
+and the like. Its home folder is the app's private folder.
 
 ## Where data is stored
 

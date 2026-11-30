@@ -22,6 +22,7 @@ class MainActivity : FlutterActivity() {
                         requestStorageAccess()
                         result.success(null)
                     }
+                    "nativeLibraryDir" -> result.success(applicationInfo.nativeLibraryDir)
                     "externalStoragePath" ->
                         result.success(Environment.getExternalStorageDirectory().absolutePath)
                     "openAppSettings" -> {
