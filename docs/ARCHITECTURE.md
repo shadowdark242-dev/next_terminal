@@ -59,7 +59,15 @@ packages/
 3. Helper files from `assets/linux/` are written into the root file system on
    every start: `pkg` (Termux-style front end for `apk`), a profile script
    with the prompt and `command_not_found_handle`, and `setup.sh`/`launch.sh`.
-4. The tab runs `libproot.so --link2symlink --root-id --rootfs=… --bind=…
+4. Like Termux, the app targets **API 28** (`targetSdk = 28`): Android does
+   not let apps targeting API 29+ execute files from their own data folder,
+   which a Linux user space needs. The proot options follow
+   [proot-distro](https://github.com/termux/proot-distro)
+   (`--link2symlink`, `--sysvipc`, `--kernel-release`, `/dev/fd` binds,
+   `PROOT_L2S_DIR`). If a Linux tab does not reach its shell within 15 s,
+   `LinuxEnvironment.diagnose` probes proot and prints a report (also
+   available from ⋮ → *Linux diagnostics*).
+5. The tab runs `libproot.so --link2symlink --root-id --rootfs=… --bind=…
    /bin/sh launch.sh` with `PROOT_LOADER` pointing at the loader in the native
    library folder, so every program inside is loaded by proot's loader rather
    than executed directly from app storage. On the first start `launch.sh`

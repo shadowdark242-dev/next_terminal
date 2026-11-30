@@ -420,6 +420,12 @@ class _HomePageState extends State<HomePage> {
         await const AndroidStorage().openAppSettings();
       case 'linux-reset':
         await _resetLinux();
+      case 'linux-diagnose':
+        final linux = await LinuxEnvironment.create();
+        final session = _current;
+        if (linux != null && session != null) {
+          await linux.diagnose(session.writeLocal);
+        }
     }
     _focusActive();
   }
@@ -729,6 +735,11 @@ class _TabStrip extends StatelessWidget {
               ],
               if (hasLinux) ...[
                 const PopupMenuDivider(),
+                _item(
+                  'linux-diagnose',
+                  Icons.medical_services_outlined,
+                  'Linux diagnostics',
+                ),
                 _item(
                   'linux-reset',
                   Icons.restart_alt,

@@ -104,7 +104,7 @@ class TerminalSession extends ChangeNotifier {
       'TERM_PROGRAM': 'NextTerminal',
       ...extraEnvironment,
       ...shell.environment,
-    };
+    }..removeWhere((key, _) => shell.unsetEnvironment.contains(key));
 
     try {
       _pty = Pty.start(
@@ -139,8 +139,11 @@ class TerminalSession extends ChangeNotifier {
         .cast<List<int>>()
         .transform(const Utf8Decoder(allowMalformed: true))
         .listen((text) {
-          _watchdog?.cancel();
-          _watchdog = null;
+          final marker = shell.readyMarker;
+          if (_watchdog != null && (marker == null || text.contains(marker))) {
+            _watchdog?.cancel();
+            _watchdog = null;
+          }
           terminal.write(text);
         });
 
@@ -178,6 +181,9 @@ class TerminalSession extends ChangeNotifier {
     _tracker.onInput(data);
     _pty?.write(const Utf8Encoder().convert(data));
   }
+
+  /// Writes text produced by the app (not the shell) into the terminal.
+  void writeLocal(String text) => terminal.write(text);
 
   /// Types [command] into the shell and presses Enter.
   void run(String command) {

@@ -11,9 +11,11 @@ class ShellProfile {
     this.arguments = const [],
     this.workingDirectory,
     this.environment = const {},
+    this.unsetEnvironment = const {},
     this.prepare,
     this.onStartTimeout,
     this.startTimeout = const Duration(seconds: 15),
+    this.readyMarker,
   });
 
   /// Stable identifier used to remember the user's default shell.
@@ -31,6 +33,9 @@ class ShellProfile {
   /// Extra environment variables for this shell.
   final Map<String, String> environment;
 
+  /// Inherited environment variables to remove (for example LD_PRELOAD).
+  final Set<String> unsetEnvironment;
+
   /// Optional async step that runs before the shell starts (for example the
   /// first-time setup of the Linux environment). Progress is written to the
   /// terminal with the given callback.
@@ -41,6 +46,10 @@ class ShellProfile {
   /// different configuration was selected).
   final Future<bool> Function(void Function(String text) write)? onStartTimeout;
   final Duration startTimeout;
+
+  /// Output that proves the shell is up. Until it appears, [onStartTimeout]
+  /// may fire. When `null`, any output counts.
+  final String? readyMarker;
 
   @override
   String toString() => 'ShellProfile($id, $executable ${arguments.join(' ')})';

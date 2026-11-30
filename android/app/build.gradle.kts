@@ -34,13 +34,22 @@ android {
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        // Same as Termux (github.com/termux/termux-app, gradle.properties):
+        // apps targeting API 29+ may not execute files from their own data
+        // folder, which the Linux environment (proot + Alpine) relies on.
+        // The APK is installed directly, not from Google Play.
+        targetSdk = 28
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    lint {
+        // targetSdk 28 is intentional (see defaultConfig); not a Play Store app.
+        disable += "ExpiredTargetSdkVersion"
     }
 
     // proot (see scripts/fetch_proot.sh) is shipped as lib*.so files and must

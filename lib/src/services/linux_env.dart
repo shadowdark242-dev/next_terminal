@@ -66,6 +66,8 @@ class LinuxEnvironment {
       'PROOT_LOADER_32': '$nativeLibDir/libproot-loader32.so',
     'PROOT_TMP_DIR': _tmpDir,
     'LD_LIBRARY_PATH': nativeLibDir,
+    // Where --link2symlink keeps the files that stand in for hard links.
+    'PROOT_L2S_DIR': '$rootfs/.l2s',
     if (noSeccomp ?? File(_noSeccompMarker).existsSync())
       'PROOT_NO_SECCOMP': '1',
   };
@@ -108,6 +110,13 @@ class LinuxEnvironment {
         'lib:     $name ${f.existsSync() ? '${f.lengthSync()} B' : 'MISSING'}',
       );
     }
+    String indent(String text) => text.replaceAll('\n', '\r\n         ');
+    line('paths:   base=$baseDir');
+    line('         libs=$nativeLibDir');
+    line('listing: ${indent(await sh('ls -la "$rootfs" 2>&1 | head -30'))}');
+    line(
+      'files:   ${indent(await sh('ls -lad "$rootfs/bin/busybox" "$rootfs/usr/bin/env" "$rootfs/root" "$rootfs/lib"/* 2>&1 | head -20'))}',
+    );
     line(
       'rootfs:  ${isInstalled ? 'installed' : 'not installed'}, setup '
       '${File('$rootfs/var/lib/next-terminal/setup-done').existsSync() ? 'done' : 'not done'}',
@@ -124,7 +133,8 @@ class LinuxEnvironment {
           environment: {
             ...Platform.environment,
             ...prootEnvironment(noSeccomp: noSeccomp),
-          },
+          }..remove('LD_PRELOAD'),
+          includeParentEnvironment: false,
           workingDirectory: baseDir,
         );
         final out = StringBuffer();
@@ -163,6 +173,11 @@ class LinuxEnvironment {
 
     final tests = <(String, List<String>, bool)>[
       ('proot --version', ['--version'], false),
+      (
+        'verbose run',
+        ['-v', '1', '--rootfs=$rootfs', '-0', '/bin/busybox', 'echo', 'OK'],
+        false,
+      ),
       (
         'busybox in rootfs',
         ['--rootfs=$rootfs', '-0', '/bin/busybox', 'echo', 'OK'],
@@ -206,7 +221,9 @@ class LinuxEnvironment {
         '    ${ok ? '\x1b[32mOK\x1b[0m' : '\x1b[31mFAILED\x1b[0m'} '
         '(exit ${code ?? 'timeout'})',
       );
-      if (!ok && output.isNotEmpty) line('    ${tail(output)}');
+      if ((!ok || name == 'verbose run') && output.isNotEmpty) {
+        line('    ${tail(output)}');
+      }
     }
 
     final normal = results['full options'] ?? false;
@@ -234,12 +251,18 @@ class LinuxEnvironment {
   }
 
   List<String> _prootArguments() {
+    // Mirrors proot-distro (github.com/termux/proot-distro,
+    // proot_distro/commands/login/proot_cmd.py).
     final binds = <String>[
       '/dev',
-      '/dev/urandom:/dev/random',
       '/proc',
       '/sys',
-      '$rootfs/tmp:/dev/shm',
+      '/dev/urandom:/dev/random',
+      if (!_exists('/dev/fd')) '/proc/self/fd:/dev/fd',
+      if (!_exists('/dev/stdin')) '/proc/self/fd/0:/dev/stdin',
+      if (!_exists('/dev/stdout')) '/proc/self/fd/1:/dev/stdout',
+      if (!_exists('/dev/stderr')) '/proc/self/fd/2:/dev/stderr',
+      '$baseDir/shm:/dev/shm',
       if (Directory('/storage').existsSync()) '/storage',
       if (Directory('/storage/emulated/0').existsSync())
         '/storage/emulated/0:/sdcard',
@@ -252,9 +275,12 @@ class LinuxEnvironment {
     return [
       '--kill-on-exit',
       '--link2symlink',
-      '-L',
       '--sysvipc',
-      '--root-id',
+      r'--kernel-release=\Linux\localhost\6.17.0-next-terminal\#1 SMP PREEMPT_DYNAMIC\'
+          '${_unameMachine ?? 'aarch64'}'
+          r'\localdomain\-1\',
+      '-L',
+      '--change-id=0:0',
       '--rootfs=$rootfs',
       '--cwd=/root',
       for (final bind in binds) '--bind=$bind',
@@ -274,6 +300,20 @@ class LinuxEnvironment {
     ];
   }
 
+  static bool _exists(String path) =>
+      FileSystemEntity.typeSync(path, followLinks: false) !=
+      FileSystemEntityType.notFound;
+
+  static String? _unameMachineCache;
+  static String? get _unameMachine {
+    if (_unameMachineCache != null) return _unameMachineCache;
+    try {
+      final r = Process.runSync('/system/bin/uname', ['-m']);
+      _unameMachineCache = (r.stdout as String).trim();
+    } catch (_) {}
+    return _unameMachineCache;
+  }
+
   static bool _readable(String path) {
     try {
       File(path).openSync().closeSync();
@@ -291,6 +331,14 @@ class LinuxEnvironment {
     }
     await _writeSupportFiles();
     await Directory(_tmpDir).create(recursive: true);
+    await Directory('$baseDir/shm').create(recursive: true);
+    await Directory('$rootfs/.l2s').create(recursive: true);
+    await Directory('$rootfs/tmp').create(recursive: true);
+    if (!Directory('$rootfs/root').existsSync()) {
+      await Directory('$rootfs/root').create(recursive: true);
+      chmod('$rootfs/root', 0x1c0); // 0700
+    }
+    chmod('$rootfs/tmp', 0x3ff); // 1777
   }
 
   /// Removes the Linux environment (all installed packages and files in it).
@@ -482,6 +530,9 @@ class _LinuxShellProfile extends ShellProfile {
         workingDirectory: linux.baseDir,
         prepare: linux._prepare,
         onStartTimeout: linux.diagnose,
+        unsetEnvironment: const {'LD_PRELOAD'},
+        // launch.sh sets this title first thing.
+        readyMarker: '\x1b]0;Linux (Alpine)\x07',
       );
 
   final LinuxEnvironment linux;
@@ -573,7 +624,12 @@ final _ChmodDart? _chmod = () {
       'chmod',
     );
   } catch (_) {
-    return null;
+    try {
+      return DynamicLibrary.open('libc.so')
+          .lookupFunction<_ChmodNative, _ChmodDart>('chmod');
+    } catch (_) {
+      return null;
+    }
   }
 }();
 
