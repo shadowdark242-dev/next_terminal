@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0 — unreleased
+## 1.0.1
+
+Terminal compatibility with Claude Code and other CLI programs, input fixes,
+Log and Report bug in the ⋮ menu. See the list below.
+
+## 1.0.0
 
 First version.
 
