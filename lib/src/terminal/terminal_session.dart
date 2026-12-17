@@ -117,6 +117,14 @@ class TerminalSession extends ChangeNotifier {
     }
   }
 
+  /// The last things sent to the shell, with control characters visible.
+  String get recentInput {
+    final text = _inputTrace.toString();
+    return escapeControl(
+      text.length > 240 ? text.substring(text.length - 240) : text,
+    );
+  }
+
   /// A multi-line description of the tab for the log and bug reports.
   String diagnostics({bool includeTrace = true}) {
     String ago(DateTime? t) => t == null

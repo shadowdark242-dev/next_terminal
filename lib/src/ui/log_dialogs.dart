@@ -1,6 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+// ignore: implementation_imports
+import 'package:xterm/src/ui/custom_text_edit.dart';
+
 import '../services/app_log.dart';
 import '../terminal/terminal_session.dart';
 import 'app_theme.dart';
@@ -33,6 +36,12 @@ class _LogDialog extends StatelessWidget {
         final log = AppLog.instance.text;
         final text = [
           if (session != null) session!.diagnostics(includeTrace: false),
+          '--- last sent to the shell ---',
+          if (session != null) session!.recentInput else '(no tab)',
+          '--- recent keyboard events ---',
+          CustomTextEditState.recentEvents.isEmpty
+              ? '(none)'
+              : CustomTextEditState.recentEvents.join('\n'),
           '--- log ---',
           log.isEmpty ? '(empty)' : log,
         ].join('\n');

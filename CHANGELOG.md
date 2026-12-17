@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3
+
+The Log now also shows the last keyboard events and the last text sent to the
+shell, to track down typing glitches.
+
 ## 1.0.2
 
 Fixes text input on Windows (the engine refused the input connection); removes

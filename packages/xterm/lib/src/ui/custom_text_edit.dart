@@ -57,6 +57,36 @@ class CustomTextEditState extends State<CustomTextEdit>
   /// fallback typing) so the app can show them in its log.
   static void Function(String message)? debugLog;
 
+  /// The most recent key and text-input events, newest last. Shown in the
+  /// app's log to find out what the platform really delivers.
+  static final List<String> recentEvents = [];
+
+  static void _note(String event) {
+    final now = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final stamp =
+        '${two(now.minute)}:${two(now.second)}.${now.millisecond.toString().padLeft(3, '0')}';
+    recentEvents.add('$stamp $event');
+    if (recentEvents.length > 80) recentEvents.removeAt(0);
+  }
+
+  static String _range(TextRange r) => '${r.start}-${r.end}';
+
+  static String _show(String? text) {
+    if (text == null) return 'null';
+    final out = StringBuffer("'");
+    for (final unit in text.codeUnits) {
+      if (unit < 0x20) {
+        out.write('\\x${unit.toRadixString(16).padLeft(2, '0')}');
+      } else if (unit == 0x20) {
+        out.write('<space>');
+      } else {
+        out.writeCharCode(unit);
+      }
+    }
+    return (out..write("'")).toString();
+  }
+
   TextInputConnection? _connection;
 
   @override
@@ -139,6 +169,15 @@ class CustomTextEditState extends State<CustomTextEdit>
   }
 
   KeyEventResult _onKeyEvent(FocusNode focusNode, KeyEvent event) {
+    if (event is! KeyUpEvent) {
+      _note(
+        'key ${event is KeyRepeatEvent ? 'repeat' : 'down'} '
+        '${event.logicalKey.keyLabel.isEmpty ? event.logicalKey.debugName : event.logicalKey.keyLabel} '
+        'char=${_show(event.character)} '
+        'composing=${_range(_currentEditingState.composing)} '
+        'connection=${hasInputConnection ? 'yes' : 'NO'}',
+      );
+    }
     // next_terminal patch: if the platform dropped the text input connection
     // (this can happen on desktop after the window or an overlay took focus)
     // typed characters would silently vanish. Reconnect, and type the
@@ -281,6 +320,11 @@ class CustomTextEditState extends State<CustomTextEdit>
   void updateEditingValueWithDeltas(List<TextEditingDelta> textEditingDeltas) {
     _lastEditingUpdate = DateTime.now();
     for (final delta in textEditingDeltas) {
+      _note(
+        'text ${delta.runtimeType.toString().replaceFirst('TextEditingDelta', '')} '
+        'old=${_show(delta.oldText)} new=${_show(delta.apply(TextEditingValue(text: delta.oldText)).text)} '
+        'composing=${_range(delta.composing)}',
+      );
       final base = delta.oldText == _currentEditingState.text
           ? _currentEditingState
           : TextEditingValue(
