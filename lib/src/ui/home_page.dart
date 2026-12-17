@@ -538,8 +538,6 @@ class _HomePageState extends State<HomePage> {
         await _resetLinux();
       case 'log':
         if (mounted) await showLogDialog(context, _current);
-      case 'report':
-        if (mounted) await showReportDialog(context, _current);
       case 'about':
         if (mounted) {
           showAboutDialog(
@@ -891,7 +889,6 @@ class _TabStrip extends StatelessWidget {
               ],
               const PopupMenuDivider(),
               _item('log', Icons.receipt_long_outlined, 'Log'),
-              _item('report', Icons.bug_report_outlined, 'Report bug'),
               const PopupMenuDivider(),
               _item('about', Icons.info_outline, 'About'),
             ],

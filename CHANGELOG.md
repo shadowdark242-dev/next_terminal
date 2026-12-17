@@ -1,9 +1,14 @@
 # Changelog
 
+## 1.0.2
+
+Fixes text input on Windows (the engine refused the input connection); removes
+the Report bug menu item.
+
 ## 1.0.1
 
 Terminal compatibility with Claude Code and other CLI programs, input fixes,
-Log and Report bug in the ⋮ menu. See the list below.
+Log in the ⋮ menu. See the list below.
 
 ## 1.0.0
 
@@ -46,8 +51,7 @@ First version.
   input connection; it now reconnects and the pressed key is not lost.
 - Fixed: lines typed into full-screen programs (Claude Code, vim) were added to
   Recent commands.
-- ⋮ menu: **Log** (app errors, input diagnostics, tab state) and **Report bug**
-  (copies a report and opens a GitHub issue).
+- ⋮ menu: **Log** (app errors, input diagnostics, tab state; Copy to share it).
 - Fixed: keys could stop working (menus in Claude Code did not react) when the
   platform left an IME composition open; a stale composition is now dropped and
   logged.
@@ -57,3 +61,5 @@ First version.
 - Fixed: large pastes could lose characters or block the window; input is now
   written to the pseudo terminal in small pieces and Windows writes are looped
   until everything is accepted.
+- Fixed: on Windows the text input connection was refused by the engine
+  ("Could not set client, view ID is null"), so typed text did not arrive.

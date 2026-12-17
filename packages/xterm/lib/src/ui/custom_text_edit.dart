@@ -214,6 +214,10 @@ class CustomTextEditState extends State<CustomTextEdit>
         autocorrect: false,
         enableSuggestions: false,
         enableIMEPersonalizedLearning: false,
+        // next_terminal patch: the Windows engine refuses to register a text
+        // input client without the view it belongs to ("Could not set client,
+        // view ID is null"), which left the terminal without any text input.
+        viewId: View.maybeOf(context)?.viewId,
         // next_terminal patch: receive individual edits instead of whole
         // editing states. See [updateEditingValueWithDeltas].
         enableDeltaModel: true,
