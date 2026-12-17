@@ -510,9 +510,22 @@ FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
 
 FFI_PLUGIN_EXPORT void pty_write(PtyHandle *handle, char *buffer, int length)
 {
-    DWORD bytesWritten;
+    // next_terminal patch: WriteFile may accept fewer bytes than requested
+    // (a full pipe, a large paste). The old code ignored that and silently
+    // dropped the rest of the text.
+    int offset = 0;
+    while (offset < length)
+    {
+        DWORD bytesWritten = 0;
 
-    WriteFile(handle->inputWriteSide, buffer, length, &bytesWritten, NULL);
+        if (!WriteFile(handle->inputWriteSide, buffer + offset,
+                       (DWORD)(length - offset), &bytesWritten, NULL))
+        {
+            break;
+        }
+
+        offset += (int)bytesWritten;
+    }
 
     FlushFileBuffers(handle->inputWriteSide);
 

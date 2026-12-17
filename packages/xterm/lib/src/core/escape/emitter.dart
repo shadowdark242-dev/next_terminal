@@ -33,8 +33,8 @@ class EscapeEmitter {
   }
 
   /// Reply to `CSI ? u` (kitty keyboard protocol query): no flags are active.
-  String keyboardProtocolFlags() {
-    return '\x1b[?0u';
+  String keyboardProtocolFlags(int flags) {
+    return '\x1b[?${flags}u';
   }
 
   /// Reply to DECRQM. [state]: 0 unknown, 1 set, 2 reset.

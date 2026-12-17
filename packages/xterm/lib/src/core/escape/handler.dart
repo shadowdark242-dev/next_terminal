@@ -68,6 +68,16 @@ abstract class EscapeHandler {
   /// next_terminal: answers to the queries modern TUIs (Claude Code, ...) send.
   void sendXtVersion();
 
+  /// Keyboard protocol negotiation: kitty flags (`CSI > Ps u`, `CSI < Ps u`,
+  /// `CSI = Ps ; Pm u`) and xterm modifyOtherKeys (`CSI > 4 ; Ps m`).
+  void pushKeyboardFlags(int flags);
+
+  void popKeyboardFlags(int count);
+
+  void setKeyboardFlags(int flags, int mode);
+
+  void setModifyOtherKeys(int level);
+
   void sendKeyboardProtocolQuery();
 
   void sendModeReport(int mode, {required bool dec});

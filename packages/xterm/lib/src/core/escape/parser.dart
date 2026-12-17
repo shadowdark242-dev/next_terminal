@@ -435,7 +435,16 @@ class EscapeParser {
   /// https://terminalguide.namepad.de/seq/csi_sm/
   void _csiHandleSgr() {
     // `CSI > 4 ; 2 m` (modifyOtherKeys) and friends are not text styles.
-    if (_csi.prefix != null) return;
+    if (_csi.prefix != null) {
+      if (_csi.prefix == Ascii.greaterThan && _csi.params.isNotEmpty) {
+        if (_csi.params[0] == 4) {
+          handler.setModifyOtherKeys(
+            _csi.params.length > 1 ? _csi.params[1] : 0,
+          );
+        }
+      }
+      return;
+    }
     final params = _csi.params;
 
     if (params.isEmpty) {
@@ -691,7 +700,20 @@ class EscapeParser {
   /// `CSI ? u` asks for the kitty keyboard protocol flags. Other forms
   /// (push, pop, set) are accepted and ignored.
   void _csiHandleKeyboardProtocol() {
-    if (_csi.prefix == Ascii.questionMark) handler.sendKeyboardProtocolQuery();
+    final params = _csi.params;
+    switch (_csi.prefix) {
+      case Ascii.questionMark:
+        handler.sendKeyboardProtocolQuery();
+      case Ascii.greaterThan:
+        handler.pushKeyboardFlags(params.isEmpty ? 0 : params[0]);
+      case Ascii.lessThan:
+        handler.popKeyboardFlags(params.isEmpty ? 1 : params[0]);
+      case Ascii.equal:
+        handler.setKeyboardFlags(
+          params.isEmpty ? 0 : params[0],
+          params.length > 1 ? params[1] : 1,
+        );
+    }
   }
 
   /// `ESC [ Ps ; Ps r` Set Top and Bottom Margins (DECSTBM)

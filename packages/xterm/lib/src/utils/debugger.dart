@@ -236,6 +236,19 @@ class _TerminalDebuggerHandler implements EscapeHandler {
   }
 
   @override
+  void pushKeyboardFlags(int flags) => onCommand('pushKeyboardFlags($flags)');
+
+  @override
+  void popKeyboardFlags(int count) => onCommand('popKeyboardFlags($count)');
+
+  @override
+  void setKeyboardFlags(int flags, int mode) =>
+      onCommand('setKeyboardFlags($flags, $mode)');
+
+  @override
+  void setModifyOtherKeys(int level) => onCommand('setModifyOtherKeys($level)');
+
+  @override
   void sendXtVersion() => onCommand('sendXtVersion');
 
   @override

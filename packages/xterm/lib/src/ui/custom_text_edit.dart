@@ -165,12 +165,29 @@ class CustomTextEditState extends State<CustomTextEdit>
       _openInputConnection();
     }
 
-    if (_currentEditingState.composing.isCollapsed) {
-      return widget.onKeyEvent(focusNode, event);
+    if (!_currentEditingState.composing.isCollapsed) {
+      // An IME composition swallows keys such as Enter and the arrows while
+      // it is active. If the platform never ended it (focus change, window
+      // switch) every key would be dead, so a composition that has not moved
+      // for a while is treated as stale and dropped.
+      final idle = DateTime.now().difference(_lastEditingUpdate);
+      if (idle > const Duration(milliseconds: 1500)) {
+        debugLog?.call(
+          'dropped a stale IME composition (idle ${idle.inMilliseconds} ms); '
+          'keys were being swallowed',
+        );
+        _currentEditingState = _initEditingState.copyWith();
+        _connection?.setEditingState(_initEditingState);
+        widget.onComposing(null);
+      } else {
+        return KeyEventResult.skipRemainingHandlers;
+      }
     }
 
-    return KeyEventResult.skipRemainingHandlers;
+    return widget.onKeyEvent(focusNode, event);
   }
+
+  DateTime _lastEditingUpdate = DateTime.now();
 
   void _openOrCloseInputConnectionIfNeeded() {
     if (widget.focusNode.hasFocus && widget.focusNode.consumeKeyboardToken()) {
@@ -258,6 +275,7 @@ class CustomTextEditState extends State<CustomTextEdit>
   // changed, so they cannot double-count input.
   @override
   void updateEditingValueWithDeltas(List<TextEditingDelta> textEditingDeltas) {
+    _lastEditingUpdate = DateTime.now();
     for (final delta in textEditingDeltas) {
       final base = delta.oldText == _currentEditingState.text
           ? _currentEditingState

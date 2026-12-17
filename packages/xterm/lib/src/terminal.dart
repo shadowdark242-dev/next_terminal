@@ -229,6 +229,59 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     notifyListeners();
   }
 
+  /// xterm style encoding for modified navigation keys and Enter. The bundled
+  /// keytab gets several of these wrong (Shift+Up was sent as Ctrl+Up, Alt+Enter
+  /// lost its ESC prefix). Returns null to fall back to the keytab.
+  String? _encodeModifiedKey(
+    TerminalKey key, {
+    required bool shift,
+    required bool alt,
+    required bool ctrl,
+  }) {
+    final mods = 1 + (shift ? 1 : 0) + (alt ? 2 : 0) + (ctrl ? 4 : 0);
+    if (mods == 1) return null;
+    // Shift + scroll keys scroll the terminal's own history on the main
+    // screen; the keytab handles that case.
+    final onlyShift = shift && !alt && !ctrl;
+    final scrolls = onlyShift && !isUsingAltBuffer;
+
+    switch (key) {
+      case TerminalKey.arrowUp:
+        return scrolls ? null : '\x1b[1;${mods}A';
+      case TerminalKey.arrowDown:
+        return scrolls ? null : '\x1b[1;${mods}B';
+      case TerminalKey.arrowRight:
+        return '\x1b[1;${mods}C';
+      case TerminalKey.arrowLeft:
+        return '\x1b[1;${mods}D';
+      case TerminalKey.home:
+        return scrolls ? null : '\x1b[1;${mods}H';
+      case TerminalKey.end:
+        return scrolls ? null : '\x1b[1;${mods}F';
+      case TerminalKey.insert:
+        return '\x1b[2;$mods~';
+      case TerminalKey.delete:
+        return '\x1b[3;$mods~';
+      case TerminalKey.pageUp:
+        return scrolls ? null : '\x1b[5;$mods~';
+      case TerminalKey.pageDown:
+        return scrolls ? null : '\x1b[6;$mods~';
+      case TerminalKey.enter:
+      case TerminalKey.numpadEnter:
+        if (reportsModifiedKeys) return '\x1b[13;${mods}u';
+        if (alt && !shift && !ctrl) return '\x1b\r';
+        // Without a keyboard protocol Shift+Enter cannot be told apart from
+        // Enter. Full-screen programs (Claude Code) treat ESC CR as
+        // "new line", which is what Shift+Enter means there.
+        if (onlyShift && (isUsingAltBuffer || _reportFocusMode)) {
+          return '\x1b\r';
+        }
+        return null;
+      default:
+        return null;
+    }
+  }
+
   /// Sends a key event to the underlying program.
   ///
   /// See also:
@@ -241,6 +294,12 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     bool alt = false,
     bool ctrl = false,
   }) {
+    final encoded = _encodeModifiedKey(key, shift: shift, alt: alt, ctrl: ctrl);
+    if (encoded != null) {
+      onOutput?.call(encoded);
+      return true;
+    }
+
     final output = inputHandler?.call(
       TerminalKeyboardEvent(
         key: key,
@@ -578,9 +637,53 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     onOutput?.call(_emitter.xtVersion(versionName));
   }
 
+  final List<int> _keyboardFlagStack = [];
+  int _keyboardFlags = 0;
+  int _modifyOtherKeys = 0;
+
+  /// Kitty keyboard protocol flags the running program asked for.
+  int get keyboardFlags => _keyboardFlags;
+
+  /// True when the program asked for modified keys to be reported in an
+  /// unambiguous form (kitty protocol or modifyOtherKeys).
+  bool get reportsModifiedKeys => _keyboardFlags != 0 || _modifyOtherKeys > 0;
+
+  @override
+  void pushKeyboardFlags(int flags) {
+    if (_keyboardFlagStack.length > 64) _keyboardFlagStack.removeAt(0);
+    _keyboardFlagStack.add(_keyboardFlags);
+    _keyboardFlags = flags;
+  }
+
+  @override
+  void popKeyboardFlags(int count) {
+    for (var i = 0; i < count && _keyboardFlagStack.isNotEmpty; i++) {
+      _keyboardFlags = _keyboardFlagStack.removeLast();
+    }
+    if (_keyboardFlagStack.isEmpty && count > 0) {
+      // Popping more than was pushed leaves no flags active.
+      if (count > 1) _keyboardFlags = 0;
+    }
+  }
+
+  @override
+  void setKeyboardFlags(int flags, int mode) {
+    switch (mode) {
+      case 2:
+        _keyboardFlags |= flags;
+      case 3:
+        _keyboardFlags &= ~flags;
+      default:
+        _keyboardFlags = flags;
+    }
+  }
+
+  @override
+  void setModifyOtherKeys(int level) => _modifyOtherKeys = level;
+
   @override
   void sendKeyboardProtocolQuery() {
-    onOutput?.call(_emitter.keyboardProtocolFlags());
+    onOutput?.call(_emitter.keyboardProtocolFlags(_keyboardFlags));
   }
 
   @override

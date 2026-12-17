@@ -43,3 +43,12 @@ First version.
   Recent commands.
 - ⋮ menu: **Log** (app errors, input diagnostics, tab state) and **Report bug**
   (copies a report and opens a GitHub issue).
+- Fixed: keys could stop working (menus in Claude Code did not react) when the
+  platform left an IME composition open; a stale composition is now dropped and
+  logged.
+- Fixed: Shift+arrows were sent as Ctrl+arrows, Alt+Enter lost its ESC prefix;
+  Shift+Enter now inserts a new line in Claude Code (CSI u when the program
+  enables a keyboard protocol, ESC CR otherwise).
+- Fixed: large pastes could lose characters or block the window; input is now
+  written to the pseudo terminal in small pieces and Windows writes are looped
+  until everything is accepted.
