@@ -1,3 +1,5 @@
+import 'src/services/app_log.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'src/services/command_store.dart';
@@ -6,6 +8,7 @@ import 'src/ui/home_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  AppLog.install();
   final store = await CommandStore.load();
   runApp(NextTerminalApp(store: store));
 }

@@ -236,6 +236,25 @@ class _TerminalDebuggerHandler implements EscapeHandler {
   }
 
   @override
+  void sendXtVersion() => onCommand('sendXtVersion');
+
+  @override
+  void sendKeyboardProtocolQuery() => onCommand('sendKeyboardProtocolQuery');
+
+  @override
+  void sendModeReport(int mode, {required bool dec}) =>
+      onCommand('sendModeReport($mode, dec: $dec)');
+
+  @override
+  void sendColorQuery(String code) => onCommand('sendColorQuery($code)');
+
+  @override
+  void sendColorSchemeReport() => onCommand('sendColorSchemeReport');
+
+  @override
+  void sendDecCursorPosition() => onCommand('sendDecCursorPosition');
+
+  @override
   void sendOperatingStatus() {
     onCommand('sendOperatingStatus');
   }

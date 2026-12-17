@@ -65,6 +65,19 @@ abstract class EscapeHandler {
 
   void sendOperatingStatus();
 
+  /// next_terminal: answers to the queries modern TUIs (Claude Code, ...) send.
+  void sendXtVersion();
+
+  void sendKeyboardProtocolQuery();
+
+  void sendModeReport(int mode, {required bool dec});
+
+  void sendColorQuery(String code);
+
+  void sendColorSchemeReport();
+
+  void sendDecCursorPosition();
+
   void sendCursorPosition();
 
   void setMargins(int i, [int? bottom]);

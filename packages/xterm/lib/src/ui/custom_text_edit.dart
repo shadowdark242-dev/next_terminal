@@ -53,6 +53,10 @@ class CustomTextEdit extends StatefulWidget {
 
 class CustomTextEditState extends State<CustomTextEdit>
     with TextInputClient, DeltaTextInputClient {
+  /// next_terminal: receives input-connection diagnostics (attach, close,
+  /// fallback typing) so the app can show them in its log.
+  static void Function(String message)? debugLog;
+
   TextInputConnection? _connection;
 
   @override
@@ -135,6 +139,32 @@ class CustomTextEditState extends State<CustomTextEdit>
   }
 
   KeyEventResult _onKeyEvent(FocusNode focusNode, KeyEvent event) {
+    // next_terminal patch: if the platform dropped the text input connection
+    // (this can happen on desktop after the window or an overlay took focus)
+    // typed characters would silently vanish. Reconnect, and type the
+    // character ourselves for this key press.
+    if (!_shouldCreateInputConnection) {
+      return widget.onKeyEvent(focusNode, event);
+    }
+    if (!hasInputConnection && widget.focusNode.hasFocus) {
+      debugLog?.call('input connection missing on key press; reconnecting');
+      _currentEditingState = _initEditingState.copyWith();
+      widget.onComposing(null);
+      final character = event is KeyUpEvent ? null : event.character;
+      if (character != null &&
+          character.isNotEmpty &&
+          character.codeUnitAt(0) >= 0x20 &&
+          character.codeUnitAt(0) != 0x7f &&
+          !HardwareKeyboard.instance.isMetaPressed &&
+          !(HardwareKeyboard.instance.isControlPressed &&
+              !HardwareKeyboard.instance.isAltPressed)) {
+        _openInputConnection();
+        widget.onInsert(character);
+        return KeyEventResult.handled;
+      }
+      _openInputConnection();
+    }
+
     if (_currentEditingState.composing.isCollapsed) {
       return widget.onKeyEvent(focusNode, event);
     }
@@ -173,6 +203,7 @@ class CustomTextEditState extends State<CustomTextEdit>
       );
 
       _connection = TextInput.attach(this, config);
+      debugLog?.call('input connection attached');
 
       _connection!.show();
 
@@ -248,8 +279,7 @@ class CustomTextEditState extends State<CustomTextEdit>
 
       final wasComposing =
           base.composing.isValid && !base.composing.isCollapsed;
-      final isComposing =
-          next.composing.isValid && !next.composing.isCollapsed;
+      final isComposing = next.composing.isValid && !next.composing.isCollapsed;
 
       _currentEditingState = next;
 
@@ -319,7 +349,19 @@ class CustomTextEditState extends State<CustomTextEdit>
 
   @override
   void connectionClosed() {
-    // print('connectionClosed');
+    debugLog?.call('input connection closed by the platform');
+    _connection = null;
+    _currentEditingState = _initEditingState.copyWith();
+    widget.onComposing(null);
+    // Reconnect when the terminal still has the focus; otherwise typing
+    // would stop working until the next click.
+    if (mounted && widget.focusNode.hasFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.focusNode.hasFocus && !hasInputConnection) {
+          _openInputConnection();
+        }
+      });
+    }
   }
 
   @override

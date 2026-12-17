@@ -66,6 +66,17 @@ its own folder and the tab returns to where it was afterwards (`pushd`/`popd`,
 Only a script that explicitly opens a new window (for example `start` in a
 `.bat` file) creates one; everything else stays in the tab.
 
+## Log and bug reports
+
+Open the ⋮ menu (top right) and choose **Log** to see what the app recorded in
+this run: errors, the state of the current tab (screen modes, size, how many
+chunks of output and keystrokes were exchanged) and whether the keyboard
+connection was lost. **Report bug** (in the menu and in the log window) asks
+what went wrong, copies a report to the clipboard and opens a new GitHub issue
+where you paste it. The report can include the last few KB the shell printed
+and you typed, which is what is needed to fix terminal problems; untick the box
+if that text is private. Nothing is sent anywhere automatically.
+
 ## Recent commands
 
 Whatever you submit in a terminal (by typing, with tab completion, with the

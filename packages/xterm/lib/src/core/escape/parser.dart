@@ -100,7 +100,13 @@ class EscapeParser {
     'E'.charCode: _escHandleNextLine,
     'H'.charCode: _escHandleTabSet,
     'M'.charCode: _escHandleReverseIndex,
-    // 'P'.charCode: _unsupportedHandler, // Sixel
+    // String sequences that are not rendered (DCS, APC such as the kitty
+    // graphics query, PM, SOS). They must be swallowed, otherwise their
+    // payload is printed on screen.
+    'P'.charCode: _escHandleIgnoredString,
+    '_'.charCode: _escHandleIgnoredString,
+    '^'.charCode: _escHandleIgnoredString,
+    'X'.charCode: _escHandleIgnoredString,
     // 'c'.charCode: _unsupportedHandler,
     // '#'.charCode: _unsupportedHandler,
     '('.charCode: _escHandleDesignateCharset0, //  SCS - G0
@@ -110,6 +116,22 @@ class EscapeParser {
     '>'.charCode: _escHandleResetAppKeypadMode, // TODO: Normal Keypad
     '='.charCode: _escHandleSetAppKeypadMode, // TODO: Application Keypad
   });
+
+  /// Consumes a string sequence up to its terminator (`ESC \` or BEL) and
+  /// ignores it. Returns false while the terminator has not arrived yet.
+  bool _escHandleIgnoredString() {
+    while (true) {
+      if (_queue.isEmpty) return false;
+      final char = _queue.consume();
+      if (char == Ascii.BEL) return true;
+      if (char == Ascii.ESC) {
+        if (_queue.isEmpty) return false;
+        // Whatever follows, the string is over; `ESC \` is the usual form.
+        if (_queue.peek() == Ascii.backslash) _queue.consume();
+        return true;
+      }
+    }
+  }
 
   /// `ESC 7` Save Cursor (DECSC)
   ///
@@ -216,6 +238,7 @@ class EscapeParser {
     }
 
     _csi.params.clear();
+    _csi.intermediate = null;
 
     // test whether the csi is a `CSI ? Ps ...` or `CSI Ps ...`
     final prefix = _queue.peek();
@@ -252,7 +275,7 @@ class EscapeParser {
       }
 
       if (char > Ascii.NULL && char < Ascii.num0) {
-        // intermediates.add(char);
+        _csi.intermediate = char;
         continue;
       }
 
@@ -277,6 +300,9 @@ class EscapeParser {
     'h'.codeUnitAt(0): _csiHandleMode,
     'l'.codeUnitAt(0): _csiHandleMode,
     'm'.codeUnitAt(0): _csiHandleSgr,
+    'p'.codeUnitAt(0): _csiHandleRequestMode,
+    'q'.codeUnitAt(0): _csiHandleXtVersion,
+    'u'.codeUnitAt(0): _csiHandleKeyboardProtocol,
     'n'.codeUnitAt(0): _csiHandleDeviceStatusReport,
     'r'.codeUnitAt(0): _csiHandleSetMargins,
     't'.codeUnitAt(0): _csiWindowManipulation,
@@ -408,6 +434,8 @@ class EscapeParser {
   ///
   /// https://terminalguide.namepad.de/seq/csi_sm/
   void _csiHandleSgr() {
+    // `CSI > 4 ; 2 m` (modifyOtherKeys) and friends are not text styles.
+    if (_csi.prefix != null) return;
     final params = _csi.params;
 
     if (params.isEmpty) {
@@ -625,12 +653,45 @@ class EscapeParser {
   void _csiHandleDeviceStatusReport() {
     if (_csi.params.isEmpty) return;
 
+    if (_csi.prefix == Ascii.questionMark) {
+      switch (_csi.params[0]) {
+        case 6:
+          return handler.sendDecCursorPosition();
+        case 996:
+          return handler.sendColorSchemeReport();
+      }
+      return;
+    }
+    if (_csi.prefix != null) return;
+
     switch (_csi.params[0]) {
       case 5:
         return handler.sendOperatingStatus();
       case 6:
         return handler.sendCursorPosition();
     }
+  }
+
+  /// `CSI Ps $ p` / `CSI ? Ps $ p` Request Mode (DECRQM)
+  void _csiHandleRequestMode() {
+    if (_csi.intermediate != Ascii.dollarSign || _csi.params.length != 1)
+      return;
+    if (_csi.prefix != null && _csi.prefix != Ascii.questionMark) return;
+    handler.sendModeReport(
+      _csi.params[0],
+      dec: _csi.prefix == Ascii.questionMark,
+    );
+  }
+
+  /// `CSI > Ps q` XTVERSION
+  void _csiHandleXtVersion() {
+    if (_csi.prefix == Ascii.greaterThan) handler.sendXtVersion();
+  }
+
+  /// `CSI ? u` asks for the kitty keyboard protocol flags. Other forms
+  /// (push, pop, set) are accepted and ignored.
+  void _csiHandleKeyboardProtocol() {
+    if (_csi.prefix == Ascii.questionMark) handler.sendKeyboardProtocolQuery();
   }
 
   /// `ESC [ Ps ; Ps r` Set Top and Bottom Margins (DECSTBM)
@@ -1061,6 +1122,11 @@ class EscapeParser {
       final ps = _osc[0];
       final pt = _osc[1];
 
+      if ((ps == '10' || ps == '11' || ps == '12') && pt == '?') {
+        handler.sendColorQuery(ps);
+        return true;
+      }
+
       switch (ps) {
         case '0':
           handler.setTitle(pt);
@@ -1133,6 +1199,9 @@ class _Csi {
   });
 
   int? prefix;
+
+  /// Last intermediate byte (for example `$` in `CSI ? 25 $ p`).
+  int? intermediate;
 
   List<int> params;
 

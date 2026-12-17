@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_pty/flutter_pty.dart';
 import 'package:xterm/xterm.dart';
 
+import '../services/app_log.dart';
 import '../services/shells.dart';
 import 'command_line_tracker.dart';
 
@@ -21,6 +22,10 @@ class TerminalSession extends ChangeNotifier {
   }) : terminal = Terminal(maxLines: 10000, platform: _targetPlatform) {
     _tracker = CommandLineTracker(terminal, onCommand: onCommand);
     terminal.onOutput = _onTerminalInput;
+    terminal.versionName = 'NextTerminal $_version';
+    terminal.foregroundRgb = _themeForeground;
+    terminal.backgroundRgb = _themeBackground;
+    terminal.cursorRgb = _themeForeground;
     terminal.onResize = (width, height, pixelWidth, pixelHeight) {
       _pty?.resize(height, width);
     };
@@ -29,6 +34,10 @@ class TerminalSession extends ChangeNotifier {
       notifyListeners();
     };
   }
+
+  static const _version = '1.0';
+  static const _themeForeground = 0xD7DAE0;
+  static const _themeBackground = 0x1B1E24;
 
   final int id;
   final ShellProfile shell;
@@ -69,6 +78,89 @@ class TerminalSession extends ChangeNotifier {
   bool _preparing = false;
   Timer? _watchdog;
 
+  // Diagnostics for bug reports --------------------------------------------
+  static const _outputTraceChars = 24000;
+  static const _inputTraceChars = 3000;
+  final StringBuffer _outputTrace = StringBuffer();
+  final StringBuffer _inputTrace = StringBuffer();
+  int outputChunks = 0;
+  int inputEvents = 0;
+  int parserErrors = 0;
+  DateTime? lastOutputAt;
+  DateTime? lastInputAt;
+
+  void _trace(StringBuffer buffer, String text, int max) {
+    buffer.write(text);
+    if (buffer.length > max * 2) {
+      final keep = buffer.toString().substring(buffer.length - max);
+      buffer
+        ..clear()
+        ..write(keep);
+    }
+  }
+
+  /// Feeds shell output to the emulator. A failure in the emulator must never
+  /// stop later output or input, so it is logged and swallowed.
+  void _emit(String text) {
+    outputChunks++;
+    lastOutputAt = DateTime.now();
+    _trace(_outputTrace, text, _outputTraceChars);
+    try {
+      terminal.write(text);
+    } catch (e, stack) {
+      parserErrors++;
+      AppLog.instance.add(
+        'parser',
+        'tab $id: $e\n${stack.toString().split('\n').take(6).join('\n')}\n'
+            'while writing: ${escapeControl(text.length > 300 ? text.substring(0, 300) : text)}',
+      );
+    }
+  }
+
+  /// A multi-line description of the tab for the log and bug reports.
+  String diagnostics({bool includeTrace = true}) {
+    String ago(DateTime? t) => t == null
+        ? 'never'
+        : '${DateTime.now().difference(t).inMilliseconds} ms ago';
+    final b = StringBuffer()
+      ..writeln('Tab $id: ${shell.name} (${shell.id})')
+      ..writeln(
+        'Size: ${terminal.viewWidth}x${terminal.viewHeight}, '
+        'buffer lines: ${terminal.buffer.lines.length}',
+      )
+      ..writeln(
+        'Cursor: x=${terminal.buffer.cursorX} '
+        'y=${terminal.buffer.cursorY}, visible=${terminal.cursorVisibleMode}',
+      )
+      ..writeln(
+        'Process: ${_exited ? 'exited' : (_pty == null ? 'not started' : 'running')}'
+        '${_preparing ? ' (preparing)' : ''}',
+      )
+      ..writeln(
+        'Modes: altBuffer=${terminal.isUsingAltBuffer} '
+        'bracketedPaste=${terminal.bracketedPasteMode} '
+        'mouse=${terminal.mouseMode.name}/${terminal.mouseReportMode.name} '
+        'focusReport=${terminal.reportFocusMode} '
+        'appCursorKeys=${terminal.cursorKeysMode} '
+        'appKeypad=${terminal.appKeypadMode}',
+      )
+      ..writeln(
+        'Traffic: output chunks=$outputChunks (last ${ago(lastOutputAt)}), '
+        'input events=$inputEvents (last ${ago(lastInputAt)}), '
+        'parser errors=$parserErrors',
+      );
+    if (includeTrace) {
+      b
+        ..writeln()
+        ..writeln('--- last input sent to the shell ---')
+        ..writeln(escapeControl(_inputTrace.toString()))
+        ..writeln()
+        ..writeln('--- last output from the shell ---')
+        ..writeln(escapeControl(_outputTrace.toString()));
+    }
+    return b.toString();
+  }
+
   Future<void> start() async {
     _exited = false;
     _tracker.reset();
@@ -78,12 +170,12 @@ class TerminalSession extends ChangeNotifier {
       _preparing = true;
       notifyListeners();
       try {
-        await prepare(terminal.write);
+        await prepare(_emit);
       } catch (e) {
         if (_disposed) return;
         _preparing = false;
         _exited = true;
-        terminal.write(
+        _emit(
           '\r\n\x1b[31mSetup failed: $e\x1b[0m\r\n'
           '\x1b[90mCheck your internet connection and press Enter to try again.'
           '\x1b[0m\r\n',
@@ -131,7 +223,7 @@ class TerminalSession extends ChangeNotifier {
     if (onTimeout != null) {
       _watchdog = Timer(shell.startTimeout, () async {
         if (_disposed || !identical(pty, _pty)) return;
-        final restart = await onTimeout(terminal.write);
+        final restart = await onTimeout(_emit);
         if (restart && !_disposed && identical(pty, _pty)) pty.kill();
       });
     }
@@ -144,10 +236,12 @@ class TerminalSession extends ChangeNotifier {
             _watchdog?.cancel();
             _watchdog = null;
           }
-          terminal.write(text);
+          _emit(text);
         });
 
+    AppLog.instance.add('session', 'tab $id: started ${shell.executable}');
     pty.exitCode.then((code) {
+      AppLog.instance.add('session', 'tab $id: process exited with $code');
       if (_disposed || !identical(pty, _pty)) return;
       _exited = true;
       terminal.write(
@@ -161,6 +255,9 @@ class TerminalSession extends ChangeNotifier {
   }
 
   void _onTerminalInput(String data) {
+    inputEvents++;
+    lastInputAt = DateTime.now();
+    _trace(_inputTrace, data, _inputTraceChars);
     if (_preparing) return;
     if (_exited) {
       if (data.contains('\r')) {

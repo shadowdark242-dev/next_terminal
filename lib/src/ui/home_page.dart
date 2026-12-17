@@ -16,6 +16,7 @@ import '../version.dart';
 import 'app_theme.dart';
 import 'command_editor.dart';
 import 'extra_keys_bar.dart';
+import 'log_dialogs.dart';
 import 'sidebar.dart';
 
 /// The main window: command sidebar on the left, terminal tabs on the right.
@@ -535,6 +536,10 @@ class _HomePageState extends State<HomePage> {
         await const AndroidStorage().openAppSettings();
       case 'linux-reset':
         await _resetLinux();
+      case 'log':
+        if (mounted) await showLogDialog(context, _current);
+      case 'report':
+        if (mounted) await showReportDialog(context, _current);
       case 'about':
         if (mounted) {
           showAboutDialog(
@@ -884,6 +889,9 @@ class _TabStrip extends StatelessWidget {
                   'Reset Linux environment',
                 ),
               ],
+              const PopupMenuDivider(),
+              _item('log', Icons.receipt_long_outlined, 'Log'),
+              _item('report', Icons.bug_report_outlined, 'Report bug'),
               const PopupMenuDivider(),
               _item('about', Icons.info_outline, 'About'),
             ],

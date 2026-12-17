@@ -21,9 +21,18 @@ class CommandLineTracker {
 
   void reset() => _startLine = null;
 
+  /// True while a program other than the shell's own line editor owns the
+  /// screen: vim and htop (alternate buffer), and TUIs such as Claude Code
+  /// that ask for focus or mouse reports or hide the cursor. What is typed
+  /// there is not a shell command.
+  bool get _inFullScreenProgram =>
+      terminal.isUsingAltBuffer ||
+      terminal.reportFocusMode ||
+      terminal.mouseMode != MouseMode.none ||
+      !terminal.cursorVisibleMode;
+
   void onInput(String data) {
-    if (terminal.isUsingAltBuffer) {
-      // Full screen programs such as vim or htop.
+    if (_inFullScreenProgram) {
       reset();
       return;
     }

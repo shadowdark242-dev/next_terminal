@@ -551,7 +551,80 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
 
   @override
   void sendCursorPosition() {
-    onOutput?.call(_emitter.cursorPosition(_buffer.cursorX, _buffer.cursorY));
+    // Reports are 1-based.
+    onOutput?.call(
+      _emitter.cursorPosition(_buffer.cursorX + 1, _buffer.cursorY + 1),
+    );
+  }
+
+  @override
+  void sendDecCursorPosition() {
+    onOutput?.call(
+      _emitter.decCursorPosition(_buffer.cursorX + 1, _buffer.cursorY + 1),
+    );
+  }
+
+  /// Name reported to `CSI > q` (XTVERSION).
+  String versionName = 'NextTerminal';
+
+  /// Colours (0xRRGGBB) reported to OSC 10/11/12 queries. The app sets them
+  /// from its theme.
+  int foregroundRgb = 0xd4d4d4;
+  int backgroundRgb = 0x1e1e1e;
+  int cursorRgb = 0xd4d4d4;
+
+  @override
+  void sendXtVersion() {
+    onOutput?.call(_emitter.xtVersion(versionName));
+  }
+
+  @override
+  void sendKeyboardProtocolQuery() {
+    onOutput?.call(_emitter.keyboardProtocolFlags());
+  }
+
+  @override
+  void sendColorQuery(String code) {
+    final rgb = switch (code) {
+      '10' => foregroundRgb,
+      '12' => cursorRgb,
+      _ => backgroundRgb,
+    };
+    onOutput?.call(_emitter.colorReport(code, rgb));
+  }
+
+  @override
+  void sendColorSchemeReport() {
+    final r = (backgroundRgb >> 16) & 0xff;
+    final g = (backgroundRgb >> 8) & 0xff;
+    final b = backgroundRgb & 0xff;
+    final luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    onOutput?.call(_emitter.colorScheme(luma < 128));
+  }
+
+  @override
+  void sendModeReport(int mode, {required bool dec}) {
+    int state(bool v) => v ? 1 : 2;
+    var result = 0;
+    if (dec) {
+      result = switch (mode) {
+        1 => state(_cursorKeysMode),
+        6 => state(_originMode),
+        7 => state(_autoWrapMode),
+        25 => state(_cursorVisibleMode),
+        47 || 1047 || 1049 => state(isUsingAltBuffer),
+        1004 => state(_reportFocusMode),
+        2004 => state(_bracketedPasteMode),
+        _ => 0,
+      };
+    } else {
+      result = switch (mode) {
+        4 => state(_insertMode),
+        20 => state(_lineFeedMode),
+        _ => 0,
+      };
+    }
+    onOutput?.call(_emitter.modeReport(mode, result, dec: dec));
   }
 
   @override

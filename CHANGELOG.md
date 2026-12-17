@@ -31,3 +31,15 @@ First version.
   notification cannot be shown.
 - Tapping a command now types it into the prompt instead of running it.
 - GitHub Actions builds for all three platforms and releases on `v*` tags.
+- Terminal compatibility for CLI programs such as Claude Code: answers
+  background/foreground colour, terminal version, keyboard protocol, mode and
+  cursor position queries; no longer prints the payload of graphics (APC) and
+  device (DCS) control strings; `CSI > 4;2 m` is no longer taken for underline;
+  focus reports are sent to programs that ask for them.
+- Fixed: cursor position reports were off by one.
+- Fixed: on desktop, typing could stop after the platform dropped the text
+  input connection; it now reconnects and the pressed key is not lost.
+- Fixed: lines typed into full-screen programs (Claude Code, vim) were added to
+  Recent commands.
+- ⋮ menu: **Log** (app errors, input diagnostics, tab state) and **Report bug**
+  (copies a report and opens a GitHub issue).

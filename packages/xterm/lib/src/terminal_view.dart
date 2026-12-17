@@ -169,6 +169,8 @@ class TerminalViewState extends State<TerminalView> {
   @override
   void initState() {
     _focusNode = widget.focusNode ?? FocusNode();
+    _focusNode.addListener(_reportFocus);
+    _hadFocus = _focusNode.hasFocus;
     _controller = widget.controller ?? TerminalController();
     _scrollController = widget.scrollController ?? ScrollController();
     _shortcutManager = ShortcutManager(
@@ -180,10 +182,13 @@ class TerminalViewState extends State<TerminalView> {
   @override
   void didUpdateWidget(TerminalView oldWidget) {
     if (oldWidget.focusNode != widget.focusNode) {
+      _focusNode.removeListener(_reportFocus);
       if (oldWidget.focusNode == null) {
         _focusNode.dispose();
       }
       _focusNode = widget.focusNode ?? FocusNode();
+      _focusNode.addListener(_reportFocus);
+      _hadFocus = _focusNode.hasFocus;
     }
     if (oldWidget.controller != widget.controller) {
       if (oldWidget.controller == null) {
@@ -201,8 +206,22 @@ class TerminalViewState extends State<TerminalView> {
     super.didUpdateWidget(oldWidget);
   }
 
+  bool _hadFocus = false;
+
+  /// Programs that enable focus reporting (`CSI ? 1004 h`) are told when the
+  /// terminal gains or loses the keyboard focus.
+  void _reportFocus() {
+    final has = _focusNode.hasFocus;
+    if (has == _hadFocus) return;
+    _hadFocus = has;
+    if (widget.terminal.reportFocusMode) {
+      widget.terminal.onOutput?.call(has ? '\x1b[I' : '\x1b[O');
+    }
+  }
+
   @override
   void dispose() {
+    _focusNode.removeListener(_reportFocus);
     if (widget.focusNode == null) {
       _focusNode.dispose();
     }
