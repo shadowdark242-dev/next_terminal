@@ -213,6 +213,16 @@ class CommandStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Windows only: send plain clicks to programs that did not ask for mouse
+  /// reports. Windows console programs (Codex, ...) ask for the mouse through
+  /// the console API, not through escape sequences, and ConPTY turns the
+  /// sequences back into console mouse events.
+  bool get forwardClicks => _prefs.getBool('forward_clicks') ?? true;
+  set forwardClicks(bool value) {
+    _prefs.setBool('forward_clicks', value);
+    notifyListeners();
+  }
+
   double get sidebarWidth => _prefs.getDouble(_sidebarWidthKey) ?? 280;
   set sidebarWidth(double value) {
     _prefs.setDouble(_sidebarWidthKey, value);

@@ -1,22 +1,38 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/command_store.dart';
 import 'app_theme.dart';
 
-/// Shows the settings. Returns the chosen scrollback limit when the user
-/// pressed Save, or null when the dialog was cancelled.
-Future<int?> showSettingsDialog(BuildContext context, CommandStore store) {
-  return showDialog<int>(
+class SettingsResult {
+  const SettingsResult({required this.scrollback, required this.forwardClicks});
+
+  final int scrollback;
+  final bool forwardClicks;
+}
+
+/// Shows the settings. Returns the new values when the user pressed Save, or
+/// null when the dialog was cancelled.
+Future<SettingsResult?> showSettingsDialog(
+  BuildContext context,
+  CommandStore store,
+) {
+  return showDialog<SettingsResult>(
     context: context,
-    builder: (context) => _SettingsDialog(initial: store.scrollbackLines),
+    builder: (context) => _SettingsDialog(
+      initial: store.scrollbackLines,
+      forwardClicks: store.forwardClicks,
+    ),
   );
 }
 
 class _SettingsDialog extends StatefulWidget {
-  const _SettingsDialog({required this.initial});
+  const _SettingsDialog({required this.initial, required this.forwardClicks});
 
   final int initial;
+  final bool forwardClicks;
 
   @override
   State<_SettingsDialog> createState() => _SettingsDialogState();
@@ -24,6 +40,8 @@ class _SettingsDialog extends StatefulWidget {
 
 class _SettingsDialogState extends State<_SettingsDialog> {
   static const _presets = [1000, 5000, 10000, 50000, 100000];
+
+  late bool _forwardClicks = widget.forwardClicks;
 
   late final TextEditingController _controller = TextEditingController(
     text: widget.initial.toString(),
@@ -90,6 +108,20 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                       '${CommandStore.scrollbackMax}',
                 ),
               ),
+              if (Platform.isWindows) ...[
+                const SizedBox(height: 16),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _forwardClicks,
+                  onChanged: (v) => setState(() => _forwardClicks = v),
+                  title: const Text('Send clicks to programs'),
+                  subtitle: const Text(
+                    'Lets you click things in Codex and similar programs '
+                    '(for example to expand a list) even when they did not '
+                    'ask for mouse reports.',
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -102,7 +134,12 @@ class _SettingsDialogState extends State<_SettingsDialog> {
         FilledButton(
           onPressed: _value == null
               ? null
-              : () => Navigator.of(context).pop(_value),
+              : () => Navigator.of(context).pop(
+                  SettingsResult(
+                    scrollback: _value!,
+                    forwardClicks: _forwardClicks,
+                  ),
+                ),
           child: const Text('Save'),
         ),
       ],

@@ -360,6 +360,15 @@ class TerminalSession extends ChangeNotifier {
     }
   }
 
+  /// Reports a left click at a screen cell (0-based column and row) to the
+  /// program as an SGR mouse press and release.
+  void sendClick(int column, int row) {
+    if (_exited || _preparing) return;
+    final x = column + 1;
+    final y = row + 1;
+    _send(const Utf8Encoder().convert('\x1b[<0;$x;${y}M\x1b[<0;$x;${y}m'));
+  }
+
   /// Sends raw input (for example a control character) to the shell.
   void sendRaw(String data) => terminal.textInput(data);
 

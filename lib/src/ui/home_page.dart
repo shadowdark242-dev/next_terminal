@@ -370,6 +370,21 @@ class _HomePageState extends State<HomePage> {
     if (result != null) store.addCommand(result);
   }
 
+  /// Windows: a click in a program that did not enable mouse reports is still
+  /// passed on, because console programs ask for the mouse in their own way
+  /// and ConPTY drops the clicks unless they arrive as mouse sequences.
+  void _forwardClick(TerminalSession session, CellOffset offset) {
+    if (!Platform.isWindows || !store.forwardClicks) return;
+    final terminal = session.terminal;
+    if (terminal.mouseMode != MouseMode.none || terminal.isUsingAltBuffer) {
+      return;
+    }
+    final row = offset.y - terminal.buffer.scrollBack;
+    if (row < 0 || row >= terminal.viewHeight) return;
+    if (session.selectedText != null) return;
+    session.sendClick(offset.x, row);
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
@@ -540,9 +555,10 @@ class _HomePageState extends State<HomePage> {
         await _resetLinux();
       case 'settings':
         if (mounted) {
-          final lines = await showSettingsDialog(context, store);
-          if (lines != null) {
-            store.scrollbackLines = lines;
+          final result = await showSettingsDialog(context, store);
+          if (result != null) {
+            store.scrollbackLines = result.scrollback;
+            store.forwardClicks = result.forwardClicks;
             for (final session in _sessions) {
               session.scrollbackLines = store.scrollbackLines;
             }
@@ -642,6 +658,8 @@ class _HomePageState extends State<HomePage> {
                         padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
                         backgroundOpacity: 1,
                         onKeyEvent: _onKey,
+                        onTapUp: (details, offset) =>
+                            _forwardClick(session, offset),
                         // Letters and symbols work best with the plain
                         // text keyboard on phones.
                         keyboardType: TextInputType.visiblePassword,

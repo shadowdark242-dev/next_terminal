@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.5
+
+- Windows: clicks are sent to programs that did not ask for mouse reports
+  (Codex expands its lists on click through the console API, which ConPTY only
+  receives as mouse sequences). Can be turned off in Settings.
+
 ## 1.0.4
 
 - Scrollback: clearing the screen (`CSI 2 J`) and scrolling the whole screen
