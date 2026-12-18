@@ -19,7 +19,12 @@ class TerminalSession extends ChangeNotifier {
     required this.onCommand,
     this.workingDirectory,
     this.extraEnvironment = const {},
-  }) : terminal = Terminal(maxLines: 10000, platform: _targetPlatform) {
+    int scrollbackLines = 10000,
+  }) : _scrollbackLines = scrollbackLines,
+       terminal = Terminal(
+         maxLines: scrollbackLines + 40,
+         platform: _targetPlatform,
+       ) {
     _tracker = CommandLineTracker(terminal, onCommand: onCommand);
     terminal.onOutput = _onTerminalInput;
     terminal.versionName = 'NextTerminal $_version';
@@ -28,6 +33,8 @@ class TerminalSession extends ChangeNotifier {
     terminal.cursorRgb = _themeForeground;
     terminal.onResize = (width, height, pixelWidth, pixelHeight) {
       _pty?.resize(height, width);
+      // The buffer holds the history plus the screen.
+      Future.microtask(() => terminal.setMaxLines(_scrollbackLines + height));
     };
     terminal.onTitleChange = (value) {
       _title = value.trim();
@@ -38,6 +45,15 @@ class TerminalSession extends ChangeNotifier {
   static const _version = '1.0';
   static const _themeForeground = 0xD7DAE0;
   static const _themeBackground = 0x1B1E24;
+
+  int _scrollbackLines;
+
+  /// Lines of history kept above the screen.
+  int get scrollbackLines => _scrollbackLines;
+  set scrollbackLines(int value) {
+    _scrollbackLines = value;
+    terminal.setMaxLines(value + terminal.viewHeight);
+  }
 
   final int id;
   final ShellProfile shell;
@@ -151,6 +167,11 @@ class TerminalSession extends ChangeNotifier {
         'focusReport=${terminal.reportFocusMode} '
         'appCursorKeys=${terminal.cursorKeysMode} '
         'appKeypad=${terminal.appKeypadMode}',
+      )
+      ..writeln(
+        'Seen: ${terminal.stats.isEmpty ? 'nothing special' : terminal.stats.entries.map((e) => '${e.key}=${e.value}').join(' ')}; '
+        'history ${terminal.buffer.height - terminal.viewHeight} of '
+        '$_scrollbackLines lines',
       )
       ..writeln(
         'Traffic: output chunks=$outputChunks (last ${ago(lastOutputAt)}), '

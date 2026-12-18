@@ -527,6 +527,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
 
   @override
   void reverseIndex() {
+    _count('RI');
     _buffer.reverseIndex();
   }
 
@@ -621,6 +622,17 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     onOutput?.call(
       _emitter.decCursorPosition(_buffer.cursorX + 1, _buffer.cursorY + 1),
     );
+  }
+
+  /// How often some control sequences were seen; shown in the app's log to
+  /// understand how a program manages the screen.
+  final Map<String, int> stats = {};
+
+  void _count(String key) => stats[key] = (stats[key] ?? 0) + 1;
+
+  /// Sets how many lines (history plus screen) the main buffer keeps.
+  void setMaxLines(int value) {
+    _mainBuffer.setMaxLines(value);
   }
 
   /// Name reported to `CSI > q` (XTVERSION).
@@ -732,6 +744,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
 
   @override
   void setMargins(int top, [int? bottom]) {
+    _count('DECSTBM');
     _buffer.setVerticalMargins(top, bottom ?? viewHeight - 1);
   }
 
@@ -759,11 +772,14 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
 
   @override
   void eraseDisplay() {
+    _count('ED2');
+    if (!isUsingAltBuffer) _buffer.scrollScreenIntoHistory();
     _buffer.eraseDisplay();
   }
 
   @override
   void eraseScrollbackOnly() {
+    _count('ED3');
     _buffer.clearScrollback();
   }
 
@@ -799,11 +815,17 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
 
   @override
   void scrollUp(int amount) {
+    _count('SU');
+    if (!isUsingAltBuffer && _buffer.marginTop == 0) {
+      _buffer.scrollUpIntoHistory(amount);
+      return;
+    }
     _buffer.scrollUp(amount);
   }
 
   @override
   void scrollDown(int amount) {
+    _count('SD');
     _buffer.scrollDown(amount);
   }
 
@@ -888,6 +910,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
 
   @override
   void useAltBuffer() {
+    _count('altScreen');
     _buffer = _altBuffer;
   }
 

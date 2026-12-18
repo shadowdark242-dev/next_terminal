@@ -197,6 +197,22 @@ class CommandStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  static const scrollbackKey = 'scrollback_lines';
+  static const scrollbackDefault = 10000;
+  static const scrollbackMin = 500;
+  static const scrollbackMax = 100000;
+
+  /// How many lines of history each terminal tab keeps.
+  int get scrollbackLines => (_prefs.getInt(scrollbackKey) ?? scrollbackDefault)
+      .clamp(scrollbackMin, scrollbackMax);
+  set scrollbackLines(int value) {
+    _prefs.setInt(
+      scrollbackKey,
+      value.clamp(scrollbackMin, scrollbackMax).toInt(),
+    );
+    notifyListeners();
+  }
+
   double get sidebarWidth => _prefs.getDouble(_sidebarWidthKey) ?? 280;
   set sidebarWidth(double value) {
     _prefs.setDouble(_sidebarWidthKey, value);

@@ -17,6 +17,7 @@ import 'app_theme.dart';
 import 'command_editor.dart';
 import 'extra_keys_bar.dart';
 import 'log_dialogs.dart';
+import 'settings_dialog.dart';
 import 'sidebar.dart';
 
 /// The main window: command sidebar on the left, terminal tabs on the right.
@@ -245,6 +246,7 @@ class _HomePageState extends State<HomePage> {
       workingDirectory: _workingDirectory,
       extraEnvironment: _extraEnv,
       onCommand: store.addToHistory,
+      scrollbackLines: store.scrollbackLines,
     );
     session.addListener(_onSessionChanged);
     _focusNodes[session.id] = FocusNode();
@@ -536,6 +538,16 @@ class _HomePageState extends State<HomePage> {
         await const AndroidStorage().openAppSettings();
       case 'linux-reset':
         await _resetLinux();
+      case 'settings':
+        if (mounted) {
+          final lines = await showSettingsDialog(context, store);
+          if (lines != null) {
+            store.scrollbackLines = lines;
+            for (final session in _sessions) {
+              session.scrollbackLines = store.scrollbackLines;
+            }
+          }
+        }
       case 'log':
         if (mounted) await showLogDialog(context, _current);
       case 'about':
@@ -889,6 +901,7 @@ class _TabStrip extends StatelessWidget {
               ],
               const PopupMenuDivider(),
               _item('log', Icons.receipt_long_outlined, 'Log'),
+              _item('settings', Icons.settings_outlined, 'Settings'),
               const PopupMenuDivider(),
               _item('about', Icons.info_outline, 'About'),
             ],

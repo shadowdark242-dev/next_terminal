@@ -73,6 +73,11 @@ this run: errors, the state of the current tab (screen modes, size, how many
 chunks of output and keystrokes were exchanged) and whether the keyboard
 connection was lost. **Copy** puts it on the clipboard so it can be shared.
 
+## Settings
+
+⋮ menu → **Settings** sets the scrollback limit: how many lines of history each
+tab keeps above the screen (default 10,000). It applies to open tabs at once.
+
 ## Recent commands
 
 Whatever you submit in a terminal (by typing, with tab completion, with the

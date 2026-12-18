@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.4
+
+- Scrollback: clearing the screen (`CSI 2 J`) and scrolling the whole screen
+  (`CSI S`) now move lines into the history like VTE, iTerm2 and Windows
+  Terminal do. Programs that repaint the screen this way (Claude Code, Codex
+  on Windows) no longer lose everything that scrolled off.
+- ⋮ menu → **Settings**: scrollback limit (500 to 100,000 lines, default
+  10,000), applied to open tabs immediately.
+- The Log shows which control sequences a program used (clear screen, scroll
+  regions, alternate screen) and how much history a tab holds.
+
 ## 1.0.3
 
 The Log now also shows the last keyboard events and the last text sent to the

@@ -170,6 +170,40 @@ class Buffer {
     }
   }
 
+  /// Moves everything on the screen into the scrollback and leaves the
+  /// viewport empty, like VTE, iTerm2 and Windows Terminal do for `CSI 2 J`.
+  /// Programs that repaint the screen this way (Claude Code, Codex on
+  /// Windows) rely on it to keep their earlier output readable.
+  void scrollScreenIntoHistory() {
+    var last = -1;
+    for (var i = viewHeight - 1; i >= 0; i--) {
+      if (lines[scrollBack + i].getTrimmedLength() > 0) {
+        last = i;
+        break;
+      }
+    }
+    for (var i = 0; i <= last; i++) {
+      lines.push(_newEmptyLine());
+    }
+  }
+
+  /// Scroll up that keeps the lines leaving the top in the history. Only valid
+  /// for the main buffer with the top margin at the first row.
+  void scrollUpIntoHistory(int count) {
+    for (var i = 0; i < count; i++) {
+      lines.insert(absoluteMarginBottom + 1, _newEmptyLine());
+    }
+  }
+
+  /// Changes the number of lines kept (history plus the screen).
+  void setMaxLines(int value) {
+    value = max(value, viewHeight);
+    if (lines.length > value) {
+      lines.trimStart(lines.length - value);
+    }
+    lines.maxLength = value;
+  }
+
   /// Erases the whole viewport.
   void eraseDisplay() {
     for (var i = 0; i < viewHeight; i++) {
