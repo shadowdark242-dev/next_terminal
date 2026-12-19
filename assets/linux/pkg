@@ -1,0 +1,101 @@
+#!/bin/sh
+# pkg - Termux-style package manager front end for Alpine's apk.
+#
+#   pkg install <name>...    install packages (also accepts command names,
+#                            e.g. "python" -> python3, "pip" -> py3-pip)
+#   pkg uninstall <name>...  remove packages
+#   pkg update               refresh the package index
+#   pkg upgrade              update the index and upgrade everything
+#   pkg search <text>        search packages
+#   pkg show <name>          package details
+#   pkg list-installed       installed packages
+#   pkg files <name>         files of an installed package
+
+set -e
+
+# Picks the best package that provides command $1 (reads candidates on stdin).
+choose_provider() {
+  candidates=$(cat)
+  [ -n "$candidates" ] || return 0
+  best=$(printf '%s\n' "$candidates" | grep -x -- "$1" | head -n 1)
+  [ -n "$best" ] || best=$(printf '%s\n' "$candidates" | grep -- '-default$' | head -n 1)
+  [ -n "$best" ] || best=$(printf '%s\n' "$candidates" | grep -v -- '-current$' | head -n 1)
+  [ -n "$best" ] || best=$(printf '%s\n' "$candidates" | head -n 1)
+  printf '%s\n' "$best"
+}
+
+strip_version() { sed -E 's/-[^-]+-r[0-9]+$//'; }
+
+# Turns user input into apk package names.
+resolve() {
+  for name in "$@"; do
+    case $name in
+      -*) printf '%s\n' "$name"; continue ;;
+    esac
+    if [ -n "$(apk search -x -- "$name" 2>/dev/null)" ]; then
+      printf '%s\n' "$name"
+      continue
+    fi
+    provider=$(apk search -x -- "cmd:$name" 2>/dev/null | strip_version | choose_provider "$name")
+    if [ -n "$provider" ]; then
+      [ "$provider" = "$name" ] || echo "pkg: '$name' is provided by '$provider'" >&2
+      printf '%s\n' "$provider"
+    else
+      printf '%s\n' "$name"
+    fi
+  done
+}
+
+ensure_index() {
+  ls /var/cache/apk/APKINDEX.* >/dev/null 2>&1 || apk update
+}
+
+usage() {
+  sed -n '2,13s/^# \{0,1\}//p' "$0"
+  exit "${1:-0}"
+}
+
+[ $# -gt 0 ] || usage 1
+command=$1
+shift
+
+case $command in
+  install|in|i|add)
+    [ $# -gt 0 ] || usage 1
+    ensure_index
+    # shellcheck disable=SC2046
+    exec apk add $(resolve "$@")
+    ;;
+  uninstall|remove|rm|del)
+    [ $# -gt 0 ] || usage 1
+    # shellcheck disable=SC2046
+    exec apk del $(resolve "$@")
+    ;;
+  update|up)
+    exec apk update
+    ;;
+  upgrade|ug)
+    apk update
+    exec apk upgrade "$@"
+    ;;
+  search|se|s)
+    ensure_index
+    exec apk search -d "$@"
+    ;;
+  show|info)
+    exec apk info -a "$@"
+    ;;
+  list-installed|li|list)
+    exec apk info -v
+    ;;
+  files)
+    exec apk info -L "$@"
+    ;;
+  help|-h|--help)
+    usage 0
+    ;;
+  *)
+    echo "pkg: unknown command '$command'" >&2
+    usage 1
+    ;;
+esac
