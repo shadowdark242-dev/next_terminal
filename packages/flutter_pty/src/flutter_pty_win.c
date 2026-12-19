@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <wchar.h>
 #include <Windows.h>
 
@@ -360,6 +361,40 @@ typedef struct PtyHandle
 
 char *error_message = NULL;
 
+#ifndef PSEUDOCONSOLE_PASSTHROUGH_MODE
+#define PSEUDOCONSOLE_PASSTHROUGH_MODE 0x8
+#endif
+
+// next_terminal patch: how the last pseudo console was created.
+// 0 = classic ConPTY, 1 = pass-through mode, 2 = pass-through was requested
+// but the system refused it, so classic mode is used.
+static int g_conpty_mode = 0;
+
+FFI_PLUGIN_EXPORT int pty_conpty_mode(void)
+{
+    return g_conpty_mode;
+}
+
+// True when the environment block handed in by the app contains
+// NT_CONPTY_PASSTHROUGH=1.
+static BOOL wants_passthrough(char **environment)
+{
+    if (environment == NULL)
+    {
+        return FALSE;
+    }
+
+    for (int i = 0; environment[i] != NULL; i++)
+    {
+        if (strcmp(environment[i], "NT_CONPTY_PASSTHROUGH=1") == 0)
+        {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
 FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
 {
     HANDLE inputReadSide = NULL;
@@ -387,7 +422,24 @@ FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
 
     HPCON hPty;
 
-    HRESULT result = CreatePseudoConsole(size, inputReadSide, outputWriteSide, 0, &hPty);
+    HRESULT result = E_FAIL;
+
+    g_conpty_mode = 0;
+
+    if (wants_passthrough(options->environment))
+    {
+        // Pass-through mode hands the program's output to us unchanged
+        // instead of redrawing it from ConPTY's own screen. That keeps
+        // scrollback working for programs such as Codex.
+        result = CreatePseudoConsole(size, inputReadSide, outputWriteSide,
+                                     PSEUDOCONSOLE_PASSTHROUGH_MODE, &hPty);
+        g_conpty_mode = SUCCEEDED(result) ? 1 : 2;
+    }
+
+    if (FAILED(result))
+    {
+        result = CreatePseudoConsole(size, inputReadSide, outputWriteSide, 0, &hPty);
+    }
 
     if (FAILED(result))
     {

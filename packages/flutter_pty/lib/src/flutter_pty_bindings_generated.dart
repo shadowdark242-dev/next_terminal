@@ -453,6 +453,15 @@ class FlutterPtyBindings {
   late final _pty_getpid =
       _pty_getpidPtr.asFunction<int Function(ffi.Pointer<PtyHandle>)>();
 
+  int pty_conpty_mode() {
+    return _pty_conpty_mode();
+  }
+
+  late final _pty_conpty_modePtr =
+      _lookup<ffi.NativeFunction<ffi.Int Function()>>('pty_conpty_mode');
+  late final _pty_conpty_mode =
+      _pty_conpty_modePtr.asFunction<int Function()>();
+
   ffi.Pointer<ffi.Char> pty_error() {
     return _pty_error();
   }

@@ -247,6 +247,7 @@ class _HomePageState extends State<HomePage> {
       extraEnvironment: _extraEnv,
       onCommand: store.addToHistory,
       scrollbackLines: store.scrollbackLines,
+      conptyPassthrough: store.conptyPassthrough,
     );
     session.addListener(_onSessionChanged);
     _focusNodes[session.id] = FocusNode();
@@ -559,6 +560,7 @@ class _HomePageState extends State<HomePage> {
           if (result != null) {
             store.scrollbackLines = result.scrollback;
             store.forwardClicks = result.forwardClicks;
+            store.conptyPassthrough = result.conptyPassthrough;
             for (final session in _sessions) {
               session.scrollbackLines = store.scrollbackLines;
             }

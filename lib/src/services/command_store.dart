@@ -223,6 +223,14 @@ class CommandStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Windows only: create the pseudo console in pass-through mode so programs'
+  /// output reaches the terminal unchanged (needed for scrollback in Codex).
+  bool get conptyPassthrough => _prefs.getBool('conpty_passthrough') ?? false;
+  set conptyPassthrough(bool value) {
+    _prefs.setBool('conpty_passthrough', value);
+    notifyListeners();
+  }
+
   double get sidebarWidth => _prefs.getDouble(_sidebarWidthKey) ?? 280;
   set sidebarWidth(double value) {
     _prefs.setDouble(_sidebarWidthKey, value);

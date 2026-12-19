@@ -20,6 +20,7 @@ class TerminalSession extends ChangeNotifier {
     this.workingDirectory,
     this.extraEnvironment = const {},
     int scrollbackLines = 10000,
+    this.conptyPassthrough = false,
   }) : _scrollbackLines = scrollbackLines,
        terminal = Terminal(
          maxLines: scrollbackLines + 40,
@@ -59,6 +60,12 @@ class TerminalSession extends ChangeNotifier {
   final ShellProfile shell;
   final String? workingDirectory;
   final Map<String, String> extraEnvironment;
+
+  /// Windows: ask for ConPTY pass-through mode when the tab starts.
+  final bool conptyPassthrough;
+
+  /// How the pseudo console was created (see [Pty.conptyMode]).
+  int conptyMode = 0;
   final void Function(String command) onCommand;
 
   final Terminal terminal;
@@ -161,6 +168,11 @@ class TerminalSession extends ChangeNotifier {
         '${_preparing ? ' (preparing)' : ''}',
       )
       ..writeln(
+        Platform.isWindows
+            ? 'ConPTY: ${const ['classic', 'pass-through', 'pass-through refused, using classic'][conptyMode.clamp(0, 2)]}'
+            : 'PTY: native',
+      )
+      ..writeln(
         'Modes: altBuffer=${terminal.isUsingAltBuffer} '
         'bracketedPaste=${terminal.bracketedPasteMode} '
         'mouse=${terminal.mouseMode.name}/${terminal.mouseReportMode.name} '
@@ -226,6 +238,7 @@ class TerminalSession extends ChangeNotifier {
       'TERM_PROGRAM': 'NextTerminal',
       ...extraEnvironment,
       ...shell.environment,
+      if (Platform.isWindows && conptyPassthrough) 'NT_CONPTY_PASSTHROUGH': '1',
     }..removeWhere((key, _) => shell.unsetEnvironment.contains(key));
 
     try {
@@ -248,6 +261,13 @@ class TerminalSession extends ChangeNotifier {
     }
 
     final pty = _pty!;
+    if (Platform.isWindows) {
+      conptyMode = pty.conptyMode;
+      AppLog.instance.add(
+        'session',
+        'tab $id: ConPTY ${const ['classic', 'pass-through', 'pass-through refused, using classic'][conptyMode.clamp(0, 2)]}',
+      );
+    }
     _watchdog?.cancel();
     final onTimeout = shell.onStartTimeout;
     if (onTimeout != null) {

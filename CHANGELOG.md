@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.6
+
+- Windows: optional **pass-through console** (Settings, off by default). The
+  pseudo console hands the program's output to the terminal unchanged instead
+  of redrawing it from ConPTY's own screen, which is what lets scrollback work
+  for Codex. Falls back to the normal mode if the system refuses it; the Log
+  says which mode a tab uses.
+
 ## 1.0.5
 
 - Windows: clicks are sent to programs that did not ask for mouse reports

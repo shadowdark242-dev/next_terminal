@@ -7,10 +7,15 @@ import '../services/command_store.dart';
 import 'app_theme.dart';
 
 class SettingsResult {
-  const SettingsResult({required this.scrollback, required this.forwardClicks});
+  const SettingsResult({
+    required this.scrollback,
+    required this.forwardClicks,
+    required this.conptyPassthrough,
+  });
 
   final int scrollback;
   final bool forwardClicks;
+  final bool conptyPassthrough;
 }
 
 /// Shows the settings. Returns the new values when the user pressed Save, or
@@ -24,15 +29,21 @@ Future<SettingsResult?> showSettingsDialog(
     builder: (context) => _SettingsDialog(
       initial: store.scrollbackLines,
       forwardClicks: store.forwardClicks,
+      conptyPassthrough: store.conptyPassthrough,
     ),
   );
 }
 
 class _SettingsDialog extends StatefulWidget {
-  const _SettingsDialog({required this.initial, required this.forwardClicks});
+  const _SettingsDialog({
+    required this.initial,
+    required this.forwardClicks,
+    required this.conptyPassthrough,
+  });
 
   final int initial;
   final bool forwardClicks;
+  final bool conptyPassthrough;
 
   @override
   State<_SettingsDialog> createState() => _SettingsDialogState();
@@ -42,6 +53,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
   static const _presets = [1000, 5000, 10000, 50000, 100000];
 
   late bool _forwardClicks = widget.forwardClicks;
+  late bool _passthrough = widget.conptyPassthrough;
 
   late final TextEditingController _controller = TextEditingController(
     text: widget.initial.toString(),
@@ -121,6 +133,18 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                     'ask for mouse reports.',
                   ),
                 ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _passthrough,
+                  onChanged: (v) => setState(() => _passthrough = v),
+                  title: const Text('Pass-through console (experimental)'),
+                  subtitle: const Text(
+                    'Hands program output to the terminal unchanged, which '
+                    'keeps scrollback for Codex and similar programs. '
+                    'Applies to new tabs. Needs Windows 11; if the system '
+                    'refuses it, the normal mode is used.',
+                  ),
+                ),
               ],
             ],
           ),
@@ -138,6 +162,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                   SettingsResult(
                     scrollback: _value!,
                     forwardClicks: _forwardClicks,
+                    conptyPassthrough: _passthrough,
                   ),
                 ),
           child: const Text('Save'),

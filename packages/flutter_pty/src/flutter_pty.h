@@ -39,6 +39,9 @@ typedef struct PtyHandle PtyHandle;
 
 FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options);
 
+// Windows: 0 classic ConPTY, 1 pass-through, 2 pass-through refused.
+FFI_PLUGIN_EXPORT int pty_conpty_mode(void);
+
 FFI_PLUGIN_EXPORT void pty_write(PtyHandle *handle, char *buffer, int length);
 
 FFI_PLUGIN_EXPORT void pty_ack_read(PtyHandle *handle);

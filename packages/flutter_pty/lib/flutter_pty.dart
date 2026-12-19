@@ -166,6 +166,10 @@ class Pty {
   /// streams.
   Future<int> get exitCode => _exitCodeCompleter.future;
 
+  /// Windows only: how the pseudo console was created. 0 classic ConPTY,
+  /// 1 pass-through mode, 2 pass-through was requested but refused.
+  int get conptyMode => Platform.isWindows ? _bindings.pty_conpty_mode() : 0;
+
   /// The process id of the process running in the pseudo-terminal.
   int get pid => _bindings.pty_getpid(_handle);
 
