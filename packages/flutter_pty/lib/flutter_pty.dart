@@ -181,6 +181,49 @@ class Pty {
     malloc.free(buf);
   }
 
+  // next_terminal patch: writing to the pseudo terminal blocks while the
+  // program is not reading (a large paste into a slow program), which froze
+  // the whole window when it happened on the UI isolate. [writeQueued] hands
+  // the bytes to a worker isolate that performs the blocking writes in order.
+  SendPort? _writerPort;
+  bool _writerStarting = false;
+  final List<Uint8List> _writerBacklog = [];
+
+  /// Writes [data] without ever blocking the calling isolate. Data is written
+  /// in the order it was queued.
+  void writeQueued(Uint8List data) {
+    final port = _writerPort;
+    if (port != null) {
+      port.send(TransferableTypedData.fromList([data]));
+      return;
+    }
+    _writerBacklog.add(data);
+    if (_writerStarting) return;
+    _writerStarting = true;
+    final ready = ReceivePort();
+    Isolate.spawn(_writerMain, [ready.sendPort, _handle.address]).then(
+      (_) {},
+      onError: (Object _) {
+        // Could not start a worker: fall back to blocking writes.
+        _writerStarting = false;
+        ready.close();
+        for (final chunk in _writerBacklog) {
+          write(chunk);
+        }
+        _writerBacklog.clear();
+      },
+    );
+    ready.first.then((message) {
+      ready.close();
+      final port = message as SendPort;
+      _writerPort = port;
+      for (final chunk in _writerBacklog) {
+        port.send(TransferableTypedData.fromList([chunk]));
+      }
+      _writerBacklog.clear();
+    });
+  }
+
   /// Resize the pseudo-terminal.
   void resize(int rows, int cols) {
     _bindings.pty_resize(_handle, rows, cols);
@@ -192,6 +235,7 @@ class Pty {
   /// Linux and OS X. The default signal is [ProcessSignal.sigterm]
   /// which will normally terminate the process.
   bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
+    _writerPort?.send(null); // lets the writer isolate finish
     return Process.killPid(pid, signal);
   }
 
@@ -217,4 +261,24 @@ String? _getPtyError() {
   }
 
   return error.cast<Utf8>().toDartString();
+}
+
+/// Entry point of the writer isolate (see [Pty.writeQueued]).
+void _writerMain(List<Object> args) {
+  final ready = args[0] as SendPort;
+  final handle = Pointer<PtyHandle>.fromAddress(args[1] as int);
+  final commands = ReceivePort();
+  ready.send(commands.sendPort);
+  commands.listen((message) {
+    if (message == null) {
+      commands.close();
+      return;
+    }
+    final bytes =
+        (message as TransferableTypedData).materialize().asUint8List();
+    final buf = malloc<Int8>(bytes.length);
+    buf.asTypedList(bytes.length).setAll(0, bytes);
+    _bindings.pty_write(handle, buf.cast(), bytes.length);
+    malloc.free(buf);
+  });
 }

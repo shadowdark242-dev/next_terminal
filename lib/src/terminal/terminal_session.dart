@@ -204,7 +204,6 @@ class TerminalSession extends ChangeNotifier {
 
   Future<void> start() async {
     _exited = false;
-    _writeQueue.clear();
     _tracker.reset();
 
     final prepare = shell.prepare;
@@ -329,36 +328,9 @@ class TerminalSession extends ChangeNotifier {
     _send(const Utf8Encoder().convert(data));
   }
 
-  // Input is handed to the pseudo terminal in small pieces. A large paste
-  // written in one go can block the UI while the program is not reading, and
-  // programs behind ConPTY lose characters when flooded.
-  static const _writeChunk = 256;
-  final List<Uint8List> _writeQueue = [];
-  Timer? _writeTimer;
-
-  void _send(Uint8List bytes) {
-    final pty = _pty;
-    if (pty == null) return;
-    if (_writeQueue.isEmpty && bytes.length <= _writeChunk) {
-      pty.write(bytes);
-      return;
-    }
-    for (var i = 0; i < bytes.length; i += _writeChunk) {
-      final end = i + _writeChunk < bytes.length
-          ? i + _writeChunk
-          : bytes.length;
-      _writeQueue.add(Uint8List.sublistView(bytes, i, end));
-    }
-    _writeTimer ??= Timer.periodic(const Duration(milliseconds: 2), (timer) {
-      if (_writeQueue.isEmpty || _pty == null || _disposed) {
-        timer.cancel();
-        _writeTimer = null;
-        _writeQueue.clear();
-        return;
-      }
-      _pty!.write(_writeQueue.removeAt(0));
-    });
-  }
+  // Input goes to a worker isolate (see Pty.writeQueued): a large paste into
+  // a program that reads slowly must not block the window.
+  void _send(Uint8List bytes) => _pty?.writeQueued(bytes);
 
   /// Writes text produced by the app (not the shell) into the terminal.
   void writeLocal(String text) => terminal.write(text);
@@ -416,7 +388,6 @@ class TerminalSession extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _watchdog?.cancel();
-    _writeTimer?.cancel();
     _pty?.kill();
     _pty = null;
     controller.dispose();

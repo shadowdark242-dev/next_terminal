@@ -4,6 +4,7 @@
 #include <stdlib.h>
 
 #include <pthread.h>
+#include <errno.h>
 #include <unistd.h>
 #include <termios.h>
 #include <sys/ioctl.h>
@@ -243,7 +244,24 @@ FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
 
 FFI_PLUGIN_EXPORT void pty_write(PtyHandle *handle, char *buffer, int length)
 {
-    write(handle->ptm, buffer, length);
+    // next_terminal patch: write() may accept fewer bytes than asked for (a
+    // full pty buffer, a signal), so keep going until everything is written.
+    int offset = 0;
+    while (offset < length)
+    {
+        ssize_t n = write(handle->ptm, buffer + offset, (size_t)(length - offset));
+
+        if (n < 0)
+        {
+            if (errno == EINTR || errno == EAGAIN)
+            {
+                continue;
+            }
+            break;
+        }
+
+        offset += (int)n;
+    }
 }
 
 FFI_PLUGIN_EXPORT void pty_ack_read(PtyHandle *handle)

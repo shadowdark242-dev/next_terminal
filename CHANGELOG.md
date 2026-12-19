@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.7
+
+- Pasting a large amount of text no longer freezes the window. Input is now
+  written to the shell from a background isolate, so a program that reads
+  slowly (Codex, Claude Code redrawing per character) cannot block the UI.
+  Writes on Linux and Android also retry until every byte is accepted.
+
 ## 1.0.6
 
 - Windows: optional **pass-through console** (Settings, off by default). The
